@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
-import Script from "next/script";
 import { usePathname } from "next/navigation";
 import type { SiteAd } from "@/lib/wordpress";
 import { adRenderedEvent } from "@/lib/takeover";
+import { availableAdWidth, responsiveSlotMapping, responsiveSlotSizes } from "@/lib/home-leaderboard";
 
 type GoogleAdUnitProps = {
   ad: SiteAd;
@@ -44,6 +44,7 @@ type GooglePubAdsService = {
 type GoogleSlotRenderEvent = {
   slot: GoogleSlot;
   isEmpty: boolean;
+  size?: [number, number] | null;
   creativeId?: number | null;
   lineItemId?: number | null;
 };
@@ -71,8 +72,6 @@ declare global {
     saHomeschoolingAdsConfigured?: boolean;
   }
 }
-
-const gptScriptId = "google-publisher-tag-script";
 
 function ensureGooglePublisherTagQueue() {
   window.googletag = window.googletag ?? { cmd: [] };
@@ -121,19 +120,6 @@ function applyTargeting(slot: GoogleSlot, pathname: string) {
   Object.entries(targeting).forEach(([key, value]) => {
     slot.setTargeting?.(key, value);
   });
-}
-
-function configureGoogleTag(googleTag: GoogleTag, pubads: GooglePubAdsService) {
-  if (googleTag.setConfig) {
-    googleTag.setConfig({
-      collapseDiv: "ON_NO_FILL",
-      singleRequest: true,
-    });
-    return;
-  }
-
-  pubads.collapseEmptyDivs?.();
-  pubads.enableSingleRequest?.();
 }
 
 export default function GoogleAdUnit({ ad, sizeClass, className = "", idSuffix }: GoogleAdUnitProps) {
@@ -190,14 +176,11 @@ export default function GoogleAdUnit({ ad, sizeClass, className = "", idSuffix }
       element.classList.remove("google-ad-slot--pending");
       element.classList.toggle("google-ad-slot--loaded", !event.isEmpty);
       element.classList.toggle("google-ad-slot--empty", event.isEmpty);
-    };
-      element.classList.add("google-ad-slot--empty");
       element.dispatchEvent(new CustomEvent(adRenderedEvent, {
         bubbles: true,
-        detail: { slotId: divId, isEmpty: true },
+        detail: { slotId: divId, isEmpty: event.isEmpty, creativeId: event.creativeId, lineItemId: event.lineItemId },
       }));
-    }, 3000);
-    const path = adUnitPath(google.networkCode, google.adUnitCode);
+    };
 
     window.googletag?.cmd.push(() => {
       const googleTag = window.googletag;
@@ -233,31 +216,9 @@ export default function GoogleAdUnit({ ad, sizeClass, className = "", idSuffix }
       // the measurement surface or cause a resize/re-request loop.
       slot.setConfig?.({ collapseDiv: "DISABLED" });
       slot.addService(pubads);
-      if (!window.saHomeschoolingAdsConfigured) {
-        configureGoogleTag(googleTag, pubads);
-        pubads.addEventListener?.("slotRenderEnded", (event) => {
-          const element = document.getElementById(event.slot.getSlotElementId());
-          if (!element) return;
-
-          element.classList.remove("google-ad-slot--pending");
-          element.classList.toggle("google-ad-slot--loaded", !event.isEmpty);
-          element.classList.toggle("google-ad-slot--empty", event.isEmpty);
-          element.dispatchEvent(new CustomEvent(adRenderedEvent, {
-            bubbles: true,
-            detail: {
-              slotId: element.id,
-              isEmpty: event.isEmpty,
-              creativeId: event.creativeId,
-              lineItemId: event.lineItemId,
-            },
-          }));
-        });
-        window.saHomeschoolingAdsConfigured = true;
-      }
       pubads.addEventListener?.("slotRenderEnded", onRender);
       element.classList.remove("google-ad-slot--loaded", "google-ad-slot--empty");
       element.classList.add("google-ad-slot--pending");
-      googleTag.enableServices();
       googleTag.display(divId);
     });
 
@@ -277,9 +238,6 @@ export default function GoogleAdUnit({ ad, sizeClass, className = "", idSuffix }
 
   return (
     <>
-      {google ? (
-        <Script id={gptScriptId} src="https://securepubads.g.doubleclick.net/tag/js/gpt.js" strategy="afterInteractive" />
-      ) : null}
       <figure
         className={`ad-unit-frame${google ? " responsive-ad-frame" : ""}${responsiveHome ? " home-leaderboard-frame" : ""}`}
         style={google ? { "--ad-reserved-height": reservedHeight === undefined ? undefined : `${reservedHeight}px` } as CSSProperties : undefined}
