@@ -33,6 +33,7 @@ import {
   getPostTitle,
   getPosts,
   getPrimaryCategory,
+  type WPPost,
 } from "@/lib/wordpress";
 
 type ArticlePageProps = {
@@ -80,12 +81,21 @@ export async function generateMetadata({ params }: ArticlePageProps): Promise<Me
   };
 }
 
+type ArticleDisplayProps = {
+  post: WPPost;
+  isPreview?: boolean;
+};
 export default async function ArticlePage({ params }: ArticlePageProps) {
   const { slug, section } = await params;
   const post = await getPostBySlug(slug);
   if (!post) return <ArticleUnavailable slug={slug} />;
-  const canonicalPath = getArticlePath(post);
+    const canonicalPath = getArticlePath(post);
   if (!section || `/${section}/${slug}` !== canonicalPath) permanentRedirect(canonicalPath);
+
+  return <ArticleDisplay post={post} />;
+}
+
+export async function ArticleDisplay({ post, isPreview = false }: ArticleDisplayProps) {
   const image = getArticleImage(post);
   const category = getPrimaryCategory(post);
   const magazineIssue = getMagazineIssueForPost(post);
@@ -114,8 +124,12 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
                 <h1>{getPostTitle(post)}</h1>
                 <p className={styles.byline}>By <Link href={authorHref}>{getPostAuthor(post)}</Link></p>
               </header>
-              {magazineIssue ? <MagazineArticleReader issue={magazineIssue} /> : null}
-              <p className={styles.intro}><em>{getPostExcerpt(post)}</em></p>
+              {magazineIssue && !isPreview ? <MagazineArticleReader issue={magazineIssue} /> : null}
+              {post.meta?.newspack_article_summary?.trim() ? (
+                <div className={styles.intro}
+                  dangerouslySetInnerHTML={{ __html: post.meta.newspack_article_summary }}
+                />
+              ) : null}
               <ArticleContentAds html={magazineIssue ? magazineArticleContent(post.content.rendered) : post.content.rendered} ads={inlineAds} className={styles.body} />
               <nav className={styles.navigation} aria-label="Previous and next articles">
                 {adjacent.previous ? <Link href={getArticlePath(adjacent.previous)} title={getPostTitle(adjacent.previous)}>Previous article</Link> : <span />}

@@ -2,7 +2,10 @@ import { unstable_cache } from "next/cache";
 import { prepareWordPressCacheValue, resolveWordPressCacheValue } from "@/lib/wordpress-payload";
 import { parseTakeoverConfig, type TakeoverConfig } from "@/lib/takeover";
 
-const WORDPRESS_ORIGIN = "https://cms.homeandschool.co.za";
+const WORDPRESS_ORIGIN = (
+  process.env.NEXT_PUBLIC_WP_API_URL ||
+  "https://cms.homeandschool.co.za/wp-json"
+).replace(/\/wp-json\/?$/, "");
 const WP_API = process.env.NEXT_PUBLIC_WP_API_URL ?? `${WORDPRESS_ORIGIN}/wp-json`;
 
 export type WPAuthor = {
@@ -59,6 +62,11 @@ export type WPPost = {
   tags?: number[];
   title: { rendered: string };
   excerpt: { rendered: string };
+  meta?: {
+    newspack_article_summary?: string;
+    newspack_article_summary_title?: string;
+    [key: string]: unknown;
+  };
   content: { rendered: string };
   aioseo_head?: string;
   aioseo_head_json?: Record<string, unknown>;
@@ -647,7 +655,7 @@ function normalizeTag(tag: WPTag): WPTag {
 }
 
 // Keep embedded images, authors and categories without the full SEO schema payload.
-const postResponseFields = "id,date,modified,slug,link,author,featured_media,categories,tags,title,excerpt,content,_links,_embedded,aioseo_head_json.twitter:image,aioseo_head_json.og:image";
+const postResponseFields = "id,type,date,modified,slug,link,author,featured_media,categories,tags,title,excerpt,content,meta,_links,_embedded,aioseo_head_json.twitter:image,aioseo_head_json.og:image";
 
 function apiUrl(path: string, params: Record<string, string | number | undefined> = {}) {
   const url = new URL(`${WP_API.replace(/\/$/, "")}${path}`);
@@ -671,7 +679,60 @@ function logWordPressError(context: string, error: unknown) {
   console.warn(`[wordpress] ${context}: ${getErrorMessage(error)}`);
 }
 
+const pendingWordPressRequests = new Map<string, Promise<any>>();
+
 async function loadWordPressResponse(url: string, paginated = false) {
+  const key = `${paginated}:${url}`;
+  const existing = pendingWordPressRequests.get(key);
+
+  if (existing) return existing;
+
+  const request = executeWordPressRequest(url, paginated);
+  pendingWordPressRequests.set(key, request);
+
+  try {
+    return await request;
+  } finally {
+    pendingWordPressRequests.delete(key);
+  }
+}
+
+const maxConcurrentWordPressRequests = 3;
+let activeWordPressRequests = 0;
+const wordpressRequestQueue: Array<() => void> = [];
+
+async function acquireWordPressSlot() {
+  if (activeWordPressRequests < maxConcurrentWordPressRequests) {
+    activeWordPressRequests++;
+    return;
+  }
+
+  await new Promise<void>((resolve) => {
+    wordpressRequestQueue.push(resolve);
+  });
+}
+
+function releaseWordPressSlot() {
+  const next = wordpressRequestQueue.shift();
+
+  if (next) {
+    next();
+  } else {
+    activeWordPressRequests--;
+  }
+}
+
+async function executeWordPressRequest(url: string, paginated = false) {
+  await acquireWordPressSlot();
+
+  try {
+    return await performWordPressRequest(url, paginated);
+  } finally {
+    releaseWordPressSlot();
+  }
+}
+
+async function performWordPressRequest(url: string, paginated = false) {
     const res = await fetch(url, {
       headers: wordpressFetchHeaders,
       signal: AbortSignal.timeout(wpRequestTimeoutMs),
@@ -692,7 +753,7 @@ async function loadWordPressResponse(url: string, paginated = false) {
 
 const cachedWordPressJson = unstable_cache(
   async (url: string) => prepareWordPressCacheValue(await loadWordPressResponse(url)),
-  ["wordpress-json-cms-only-v2"],
+  ["wordpress-json-cms-only-v3"],
   { revalidate, tags: ["wordpress-json"] },
 );
 
@@ -1030,6 +1091,20 @@ export async function getMagazinePosts() {
   }))).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
 }
 
+export async function getLatestMagazine() {
+  const result = await getPostsByTag("latest-magazine", 1, 5);
+
+  const issues = result.posts
+    .flatMap(getMagazineIssuesFromPost)
+    .sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
+
+  if (issues.length) {
+    return applyMagazineFallbackCovers(issues)[0];
+  }
+
+  return (await getMagazinePosts())[0];
+}
+
 export async function getMagazineBySlug(slug: string) {
   const issues = await getMagazinePosts();
   const exactIssue = issues.find((issue) => issue.slug === slug);
@@ -1044,6 +1119,7 @@ export async function getMagazineBySlug(slug: string) {
 }
 
 export async function getAds() {
+  if (process.env.NEXT_PUBLIC_STAGING === "true") return Object.values(fallbackAds);
   const ads = { ...fallbackAds };
 
   try {
@@ -1101,11 +1177,22 @@ export function getPostTitle(post: WPPost) {
 }
 
 export function getPostExcerpt(post: WPPost, fallbackLength = 170) {
-  const excerpt = stripHtml(post.excerpt.rendered);
+  const cleanText = (value: string) =>
+    stripHtml(
+      value
+        .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
+        .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    );
 
-  if (excerpt) return excerpt;
+  const excerpt = cleanText(post.excerpt.rendered);
+  if (excerpt && !/window\.df_option_|_df_book/i.test(excerpt)) return excerpt;
 
-  return post.content?.rendered ? `${stripHtml(post.content.rendered).slice(0, fallbackLength).trim()}...` : "";
+  const content = cleanText(post.content.rendered);
+  if (content && !/window\.df_option_|_df_book/i.test(content)) {
+    return `${content.slice(0, fallbackLength).trim()}...`;
+  }
+
+  return `${getPostTitle(post)} is available to read online.`;
 }
 
 export function getPostAuthor(post: WPPost) {
@@ -1176,9 +1263,9 @@ export function getArticleImage(post: WPPost) {
   return (
     getMagazineCoverImage(
       getLocalMagazineCover(issueForCover, post),
+      featuredImage,
       parsedIssue?.coverImage,
       getMagazineMetadataCover(post),
-      featuredImage,
     ) ?? featuredImage
   );
 }
@@ -1200,6 +1287,30 @@ function getLocalMagazineCover(issue: Pick<MagazineIssue, "slug" | "pdfUrl">, po
   const coverAliases: Record<string, keyof typeof localMagazineCovers> = {
     "sahab-december-2025": "sa-homeschooling-december-2025",
     "sa-homeschooling-summer-2025-issue-is-here": "sa-homeschooling-december-2025",
+    "sah-summer2024-compressed": "sa-homeschooling-summer-2024",
+    "sah-spring2024-compressed": "sa-homeschooling-spring-2024",
+    "sah-winter2024-compressed": "sa-homeschooling-winter-2024",
+    "sah-autumn2024-compressed": "sa-homeschooling-autumn-2024",
+    "sah-issue16-2023-summer-compressed": "sa-homeschooling-issue-16-summer-2023",
+    "sah-issue15-2023-spring-compressed": "sa-homeschooling-issue-15-spring-2023",
+    "sah-issue14-2023-winter-compressed": "sa-homeschooling-issue-14-winter-2023",
+    "sah-issue13-2023-compressed": "sa-homeschooling-issue-13-autumn-2023",
+    "sah-issue12-summer2022-compressed-1": "sa-homeschooling-issue-12-summer-2022",
+    "sah-issue11-spring-2022-compressed": "sa-homeschooling-issue-11-spring-2022",
+    "sah-issue9-2022-compressed": "sa-homeschooling-issue-9-2022",
+    "sah-issue8-2022-compressed": "sa-homeschooling-issue-8-2022",
+    "sah-issue7-2021-compressed": "sa-homeschooling-issue-7-2021",
+    "sah-issue6-2021-compressed": "sa-homeschooling-issue-6-2021",
+    "sah-issue5": "sa-homeschooling-issue-5",
+    "sah-issue4-2021": "sa-homeschooling-issue-4-2021",
+    "sah-issue3-2021-1": "sa-homeschooling-issue-3-2021",
+    "sah-issue2-2021": "sa-homeschooling-issue-2-2021",
+    "sah-issue1": "sa-homeschooling-issue-1",
+    "sah-issue1-2025-1-compressed": "sa-homeschooling-issue-1-2025",
+    "sah-winter2025-interactive": "sa-homeschooling-winter-2025",
+    "sah-winter2025": "sa-homeschooling-winter-2025",
+    "sah-spring2025-interactive": "sa-homeschooling-spring-2025",
+
   };
   const candidates = [
     slugFromUrl(issue.pdfUrl),
@@ -1301,6 +1412,8 @@ async function getMagazineWordPressPage() {
 
     if (pages[0]) return pages[0];
 
+    if (process.env.NEXT_PUBLIC_STAGING === "true") return null;
+
     return await wpFetch<WPPage>("/wp/v2/pages/1788", {
       _embed: 1,
     });
@@ -1312,8 +1425,8 @@ async function getMagazineWordPressPage() {
 
 async function getMagazineRelatedPosts() {
   const [magazineResult, issueResult] = await Promise.allSettled([
-    getPosts({ perPage: 20, search: "magazine", embed: "wp:featuredmedia" }),
-    getPosts({ perPage: 20, search: "issue", embed: "wp:featuredmedia" }),
+    getPosts({ perPage: 100, search: "magazine", embed: "wp:featuredmedia" }),
+    getPosts({ perPage: 100, search: "issue", embed: "wp:featuredmedia" }),
   ]);
   const posts = [
     ...(magazineResult.status === "fulfilled" ? magazineResult.value : []),
@@ -1395,7 +1508,7 @@ function getMagazineIssuesFromPost(post: WPPost): MagazineIssue[] {
       description: postDescription || issue.description,
       date: post.date,
       sourcePost: post,
-      coverImage: getMagazineCoverImage(getLocalMagazineCover(issue, post), issue.coverImage, metadataCover, postCover),
+      coverImage: getMagazineCoverImage(getLocalMagazineCover(issue, post), postCover, issue.coverImage, metadataCover),
     }));
   }
 
@@ -1419,7 +1532,7 @@ function getMagazineIssuesFromPost(post: WPPost): MagazineIssue[] {
   return [
     {
       ...issue,
-      coverImage: getMagazineCoverImage(getLocalMagazineCover(issue, post), metadataCover, postCover),
+      coverImage: getMagazineCoverImage(getLocalMagazineCover(issue, post), postCover, metadataCover),
     },
   ];
 }

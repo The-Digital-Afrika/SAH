@@ -1,3 +1,4 @@
+import Script from "next/script";
 import type { Metadata } from "next";
 import { Bebas_Neue, Lato } from "next/font/google";
 import SignupPopup from "@/components/SignupPopup";
@@ -48,6 +49,23 @@ export default async function RootLayout({
   return (
     <html lang="en" className={`${headingFont.variable} ${bodyFont.variable}`}>
       <body>
+        {(process.env.NEXT_PUBLIC_STAGING !== "true" ||
+          process.env.NEXT_PUBLIC_ENABLE_TEST_ADS === "true") && (
+          <>
+            <Script id="google-publisher-tag-setup" strategy="beforeInteractive">{`
+              window.googletag = window.googletag || {cmd: []};
+              googletag.cmd.push(function() {
+                googletag.enableServices();
+              });
+            `}</Script>
+            <Script
+              id="google-publisher-tag"
+              src="https://securepubads.g.doubleclick.net/tag/js/gpt.js"
+              crossOrigin="anonymous"
+              strategy="beforeInteractive"
+            />
+          </>
+        )}
         <SiteTakeover ad={{ ...ad, takeover }}>{children}</SiteTakeover>
         <SignupPopup />
       </body>
