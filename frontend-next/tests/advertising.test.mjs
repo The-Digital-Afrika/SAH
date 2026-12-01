@@ -12,7 +12,7 @@ function load(relativePath, imports = require, globals = {}) {
   const { outputText } = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   });
-  vm.runInNewContext(outputText, { exports, require: imports, ...globals });
+  vm.runInNewContext(outputText, { exports, require: imports, URLSearchParams, process: { env: { NEXT_PUBLIC_STAGING: "false" } }, ...globals });
   return exports;
 }
 const sizing = load("lib/home-leaderboard.ts");
@@ -84,6 +84,7 @@ function fixture({ sizes = sidebar, width = 300, viewport = 1440, padding = 0, r
     display: (id) => displayed.push(id), destroySlots: (slots) => destroyed.push(...slots),
   };
   const window = {
+    location: { search: "" },
     innerWidth: viewport, googletag: google,
     getComputedStyle: () => ({ paddingLeft: `${padding}px`, paddingRight: `${padding}px` }),
     addEventListener: (_, listener) => resizeListeners.add(listener),
@@ -119,17 +120,18 @@ function fixture({ sizes = sidebar, width = 300, viewport = 1440, padding = 0, r
     if (name === "next/navigation") return { usePathname: () => pathname };
     if (name === "next/script") return () => null;
     if (name === "@/lib/home-leaderboard") return sizing;
-    if (name === "@/lib/takeover") return load("lib/takeover.ts");
+    if (name === "@/lib/takeover") return { adRenderedEvent: "ad-rendered" };
     return require(name);
-  }, { window, document, CustomEvent: class { constructor(type, options) { this.type = type; Object.assign(this, options); } }, ResizeObserver: class {
+  }, { window, document, CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } }, ResizeObserver: class {
     constructor(callback) { this.callback = callback; observers.add(callback); }
     observe() {} disconnect() { observers.delete(this.callback); }
   } });
   function render() {
     for (let attempts = 0; attempts < 20; attempts++) {
       cursor = 0; dirty = false; pendingEffects = [];
-      const tree = Component(props);
-      const className = tree.props.children[1].props.children.props.className;
+      const wrapper = Component(props);
+      const tree = wrapper.type(wrapper.props);
+      const className = tree.props.children.props.children.props.className;
       if (className !== lastClass) {
         classes.clear(); className.split(" ").filter(Boolean).forEach((name) => classes.add(name)); lastClass = className;
       }

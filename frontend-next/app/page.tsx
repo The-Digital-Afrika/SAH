@@ -20,6 +20,7 @@ import {
   getMagazineReaderUrl,
   getPosts,
   getPostsByCategory,
+  getPostsByTag,
   type MagazineIssue,
   type WPPost,
 } from "@/lib/wordpress";
@@ -62,13 +63,15 @@ export default async function Home() {
       description: "Cooking and bonding stories",
     },
   ];
-  const [livePosts, magazines, partnerSection, ...categorySections] = await Promise.all([
+  const [livePosts, leadResult, magazines, partnerSection, ...categorySections] = await Promise.all([
     getPosts({ perPage: 40 }),
+    getPostsByTag("lead-story", 1, 1),
     getMagazinePosts(),
     getPostsByCategory("partner-2", 1, 4),
     ...categoryConfigs.map((category) => getPostsByCategory(category.slug, 1, 4)),
   ]);
   const posts = livePosts.length ? livePosts : (indexedPosts as unknown as WPPost[]).slice(0, 40);
+  const featuredPost = leadResult.posts[0] ?? posts[0];
   const featuredMagazine = magazines[0];
   const sidebarFeatures = [<HomeMagazineFeature issue={featuredMagazine} key="latest-magazine" />];
 
@@ -79,7 +82,7 @@ export default async function Home() {
       <main>
         <SectionPageLayout idPrefix="home" sidebarFeatures={sidebarFeatures}>
           <section className="home-editorial-showcase" aria-label="Featured homeschool stories">
-            {posts[0] ? <FeaturedStoryCard post={posts[0]} home /> : null}
+            {featuredPost ? <FeaturedStoryCard post={featuredPost} home /> : null}
 
             <CategorySection category={{ name: "Top stories" }} posts={posts.slice(0, 4)} />
             <CategorySection category={{ name: "Partners" }} posts={partnerSection.posts} limit={4} />
@@ -148,6 +151,12 @@ export default async function Home() {
         </SectionPageLayout>
       </main>
 
+      <AdBanner
+        placement="home-bottom"
+        idSuffix="homepage-footer"
+        wrapClassName="home-ad-row modern-ad-row"
+        variant="google-ad-slot--wide-banner"
+      />
       <Footer flush />
     </div>
   );
@@ -171,7 +180,7 @@ function HomeMagazineFeature({ issue }: { issue?: MagazineIssue }) {
         </Link>
       ) : null}
       <div className={magazineStyles.action}>
-        <Link className={magazineStyles.read} href={href} target={target} rel={target ? "noopener noreferrer" : undefined}>Read now</Link>
+        <a className={magazineStyles.read} href={href} target={target} rel={target ? "noopener noreferrer" : undefined}>Read now</a>
       </div>
     </section>
   );

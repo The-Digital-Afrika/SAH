@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
-import Script from "next/script";
 import { usePathname } from "next/navigation";
 import type { SiteAd } from "@/lib/wordpress";
 import { adRenderedEvent } from "@/lib/takeover";
-import { availableAdWidth, responsiveSlotSizes, responsiveSlotMapping } from "@/lib/home-leaderboard";
+import { availableAdWidth, responsiveSlotMapping, responsiveSlotSizes } from "@/lib/home-leaderboard";
 
 type GoogleAdUnitProps = {
   ad: SiteAd;
@@ -45,7 +44,7 @@ type GooglePubAdsService = {
 type GoogleSlotRenderEvent = {
   slot: GoogleSlot;
   isEmpty: boolean;
-  size?: GoogleSlotSize | null;
+  size?: [number, number] | null;
   creativeId?: number | null;
   lineItemId?: number | null;
 };
@@ -73,8 +72,6 @@ declare global {
     saHomeschoolingAdsConfigured?: boolean;
   }
 }
-
-const gptScriptId = "google-publisher-tag-script";
 
 function ensureGooglePublisherTagQueue() {
   window.googletag = window.googletag ?? { cmd: [] };
@@ -125,27 +122,17 @@ function applyTargeting(slot: GoogleSlot, pathname: string) {
   });
 }
 
-function configureGoogleTag(googleTag: GoogleTag, pubads: GooglePubAdsService) {
-  if (googleTag.setConfig) {
-    googleTag.setConfig({
-      collapseDiv: "ON_NO_FILL",
-      singleRequest: true,
-    });
-    return;
-  }
-
-  pubads.collapseEmptyDivs?.();
-  pubads.enableSingleRequest?.();
-}
-
-export default function GoogleAdUnit({ ad, sizeClass, className = "", idSuffix }: GoogleAdUnitProps) {
+function GoogleAdUnitInternal({ ad, sizeClass, className = "", idSuffix }: GoogleAdUnitProps) {
   const generatedId = useId();
   const pathname = usePathname() ?? "/";
   const divId = clientId(ad.id, generatedId, idSuffix);
   // Server navigation may supply a new object containing the same configuration.
   const googleKey = ad.google ? JSON.stringify(ad.google) : "";
   const google = useMemo(() => googleKey ? JSON.parse(googleKey) as NonNullable<SiteAd["google"]> : undefined, [googleKey]);
-  const leaderboard = google?.adUnitCode.split("/").pop() === "sahomeschooling_home_leaderboard";
+  const leaderboard =
+    google?.adUnitCode.split("/").pop() === "sahomeschooling_home_leaderboard" ||
+    (process.env.NEXT_PUBLIC_STAGING === "true" &&
+      google?.adUnitCode === "/6355419/Travel/Asia");
   const responsiveHome = Boolean(google?.responsiveHomeLeaderboard);
   const htmlAd = google ? undefined : ad.html;
   const [sizesKey, setSizesKey] = useState<string | null>(null);
@@ -227,19 +214,14 @@ export default function GoogleAdUnit({ ad, sizeClass, className = "", idSuffix }
         if (mapping) slot.defineSizeMapping(mapping);
       }
       pubads = googleTag.pubads();
-      applyTargeting(slot, pathname);
+      if (process.env.NEXT_PUBLIC_STAGING !== "true") applyTargeting(slot, pathname);
       // Leave dimensions under frontend control so an empty response cannot hide
       // the measurement surface or cause a resize/re-request loop.
       slot.setConfig?.({ collapseDiv: "DISABLED" });
       slot.addService(pubads);
-      if (!window.saHomeschoolingAdsConfigured) {
-        configureGoogleTag(googleTag, pubads);
-        window.saHomeschoolingAdsConfigured = true;
-      }
       pubads.addEventListener?.("slotRenderEnded", onRender);
       element.classList.remove("google-ad-slot--loaded", "google-ad-slot--empty");
       element.classList.add("google-ad-slot--pending");
-      googleTag.enableServices();
       googleTag.display(divId);
     });
 
@@ -259,9 +241,6 @@ export default function GoogleAdUnit({ ad, sizeClass, className = "", idSuffix }
 
   return (
     <>
-      {google ? (
-        <Script id={gptScriptId} src="https://securepubads.g.doubleclick.net/tag/js/gpt.js" strategy="afterInteractive" />
-      ) : null}
       <figure
         className={`ad-unit-frame${google ? " responsive-ad-frame" : ""}${responsiveHome ? " home-leaderboard-frame" : ""}`}
         style={google ? { "--ad-reserved-height": reservedHeight === undefined ? undefined : `${reservedHeight}px` } as CSSProperties : undefined}
@@ -286,4 +265,35 @@ export default function GoogleAdUnit({ ad, sizeClass, className = "", idSuffix }
       </figure>
     </>
   );
+}
+
+
+export default function GoogleAdUnit(props: GoogleAdUnitProps) {
+  if (
+    process.env.NEXT_PUBLIC_STAGING === "true" &&
+    process.env.NEXT_PUBLIC_ENABLE_TEST_ADS !== "true"
+  ) {
+    return null;
+  }
+
+  if (process.env.NEXT_PUBLIC_STAGING === "true") {
+    if (!props.ad.google) return null;
+
+    const banner = props.ad.google.adUnitCode.split("/").pop() === "sahomeschooling_home_leaderboard";
+
+    return <GoogleAdUnitInternal {...props} ad={{
+      ...props.ad,
+      html: undefined,
+      google: {
+        ...props.ad.google,
+        networkCode: "6355419",
+        adUnitCode: banner
+          ? "/6355419/Travel/Asia"
+          : "/6355419/Travel/Europe/France/Paris",
+        sizes: banner ? [[728, 90], [320, 50]] : props.ad.google.sizes,
+      },
+    }} />;
+  }
+
+  return <GoogleAdUnitInternal {...props} />;
 }

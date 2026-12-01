@@ -2,6 +2,7 @@ import path from "path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  distDir: process.env.NEXT_BUILD_DIR || ".next",
   async redirects() {
     return [
       { source: "/articles", destination: "/education", permanent: true },
@@ -21,7 +22,13 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   images: {
+    unoptimized: process.env.NEXT_PUBLIC_STAGING === "true",
     remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "staging.homeandschool.co.za",
+        pathname: "/wordpress/wp-content/uploads/**",
+      },
       {
         protocol: "https",
         hostname: "cms.homeandschool.co.za",

@@ -1,6 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const allowedHosts = new Set(["cms.homeandschool.co.za", "sahomeschooling.com", "www.sahomeschooling.com"]);
+const isStaging = process.env.NEXT_PUBLIC_STAGING === "true";
+
+const allowedHosts = new Set(
+  isStaging
+    ? ["staging.homeandschool.co.za"]
+    : ["cms.homeandschool.co.za", "sahomeschooling.com", "www.sahomeschooling.com"]
+);
+
+const allowedPath = isStaging
+  ? /^\/wordpress\/wp-content\/uploads\/[0-9]{4}\/[0-9]{2}\/[a-zA-Z0-9_.-]+\.pdf$/i
+  : /^\/wp-content\/uploads\/[0-9]{4}\/[0-9]{2}\/[a-zA-Z0-9_.-]+\.pdf$/i;
+
+
 
 export async function GET(request: NextRequest) {
   const source = request.nextUrl.searchParams.get("url");
@@ -18,7 +30,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Invalid PDF URL." }, { status: 400 });
   }
 
-  if (!allowedHosts.has(pdfUrl.hostname) || !pdfUrl.pathname.toLowerCase().endsWith(".pdf")) {
+  if (
+    pdfUrl.protocol !== "https:" ||
+    pdfUrl.port ||
+    pdfUrl.username ||
+    pdfUrl.password ||
+    !allowedHosts.has(pdfUrl.hostname) ||
+    !allowedPath.test(pdfUrl.pathname) ||
+    pdfUrl.pathname.includes("..") ||
+    Boolean(pdfUrl.search)
+  ) {
     return NextResponse.json({ error: "PDF URL is not allowed." }, { status: 400 });
   }
 
@@ -32,13 +53,8 @@ export async function GET(request: NextRequest) {
 
   const upstream = await fetch(pdfUrl.toString(), {
     headers: upstreamHeaders,
-    ...(range
-      ? { cache: "no-store" as const }
-      : {
-          next: {
-            revalidate: 3600,
-          },
-        }),
+    redirect: "error",
+    cache: "no-store",
   });
 
   if (!upstream.ok || !upstream.body) {
@@ -48,7 +64,7 @@ export async function GET(request: NextRequest) {
   const responseHeaders = new Headers({
     "content-type": upstream.headers.get("content-type") ?? "application/pdf",
     "content-disposition": "inline",
-    "cache-control": range ? "no-store" : "public, max-age=3600, s-maxage=3600",
+    "cache-control": "private, no-store",
     "accept-ranges": upstream.headers.get("accept-ranges") ?? "bytes",
   });
   const contentLength = upstream.headers.get("content-length");

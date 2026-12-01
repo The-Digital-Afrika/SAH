@@ -1,7 +1,7 @@
 import { getArticlePath } from "@/lib/article-path";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { getAdByPlacement, getMagazinePosts, getPosts, getPostTitle } from "@/lib/wordpress";
+import { getAdByPlacement, getLatestMagazine, getPosts, getPostTitle } from "@/lib/wordpress";
 import LatestMagazine from "./LatestMagazine";
 import NewsletterForm from "./NewsletterForm";
 import ResourceCardAd from "./ResourceCardAd";
@@ -20,17 +20,17 @@ type SectionSidebarProps = {
 };
 
 export default async function SectionSidebar({ idPrefix, children, features, showFooterAd = true, featureAdCount = 0, className = "", independentScroll = false, totalAds }: SectionSidebarProps) {
-  const [posts, sidebarAd, footerAd, magazines] = await Promise.all([
+  const [posts, sidebarAd, footerAd, magazine] = await Promise.all([
     getPosts({ perPage: 5 }),
     getAdByPlacement("article-sidebar"),
     showFooterAd ? getAdByPlacement("home-bottom") : Promise.resolve(null),
-    !features?.length ? getMagazinePosts() : Promise.resolve([]),
+    !features?.length ? getLatestMagazine() : Promise.resolve(undefined),
   ]);
   const titleId = `${idPrefix}-most-recent-title`;
 
   return (
     <StickySidebar className={`section-sidebar ${className}`} label="Magazine, newsletter, recent articles and advertisements" independentScroll={independentScroll}>
-      {features?.length ? features : <LatestMagazine issue={magazines[0]} />}
+      {features?.length ? features : <LatestMagazine issue={magazine} />}
         <ResourceCardAd id={`${idPrefix}-sidebar-top`} tall={false} />
         {children ?? <NewsletterForm idPrefix={`${idPrefix}-sidebar`} />}
         <ResourceCardAd id={`${idPrefix}-sidebar-bottom`} tall />

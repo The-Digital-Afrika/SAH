@@ -1,5 +1,3 @@
-import { getArticlePath } from "@/lib/article-path";
-import { getPostBySlug } from "@/lib/wordpress";
 import { getCategoryPath } from "@/lib/category-path";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
@@ -70,16 +68,15 @@ async function revalidateWordPress(request: NextRequest, payload: WordPressWebho
 
   if (slug) {
     paths.add(`/articles/${slug}`);
-    const post = await getPostBySlug(slug);
-    if (post) paths.add(getArticlePath(post));
+    revalidatePath("/[section]/[slug]", "page");
   }
 
   getCategorySlugs(payload).forEach((categorySlug) => {
     paths.add(getCategoryPath(categorySlug));
   });
 
-  revalidateTag("wordpress-json", "max");
-  revalidateTag("wordpress-paginated", "max");
+  revalidateTag("wordpress-json", { expire: 0 });
+  revalidateTag("wordpress-paginated", { expire: 0 });
   paths.forEach((path) => revalidatePath(path));
 
   const deployHook = await triggerVercelDeployHook();
