@@ -790,14 +790,26 @@ export async function getPaginatedPosts(options: GetPostsOptions = {}) {
 
 export async function getPostBySlug(slug: string) {
   try {
-    const posts = await wpFetch<WPPost[]>("/wp/v2/posts", {
+    // Article assignments and embedded author profiles must reflect CMS edits
+    // on the next visit, independently of the hourly listing cache/webhook.
+    const posts = await loadWordPressResponse(apiUrl("/wp/v2/posts", {
       status: "publish",
       _embed: 1,
       slug: encodeURIComponent(slug),
       per_page: 1,
-    });
+    })) as WPPost[];
 
-    return posts[0] ?? null;
+    const post = posts[0];
+    if (post?.author && !post._embedded?.author?.[0]?.name) {
+      try {
+        const author = await loadWordPressResponse(apiUrl(`/wp/v2/users/${post.author}`)) as WPAuthor;
+        if (author.name) post._embedded = { ...post._embedded, author: [author] };
+      } catch (error) {
+        logWordPressError(`Author lookup failed for post "${slug}"`, error);
+      }
+    }
+
+    return post ?? null;
   } catch (error) {
     logWordPressError(`getPostBySlug failed for "${slug}"`, error);
     return null;

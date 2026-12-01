@@ -4,13 +4,13 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-function cms(fetch) {
+function cms(fetch, nodeEnv = 'development') {
   const source = readFileSync(new URL('../lib/wordpress.ts', import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
   const exports = {};
   vm.runInNewContext(compiled.outputText, {
     exports, fetch, URL, URLSearchParams, AbortSignal, Response,
-    process: { env: { NODE_ENV: 'development' } }, console: { warn() {} },
+    process: { env: { NODE_ENV: nodeEnv } }, console: { warn() {} },
     require(name) {
       if (name === 'next/cache') return { unstable_cache: fn => fn };
       if (name === '@/lib/wordpress-payload') return { prepareWordPressCacheValue: v => v, resolveWordPressCacheValue: async v => v };
@@ -21,6 +21,34 @@ function cms(fetch) {
   return exports;
 }
 const plain = value => JSON.parse(JSON.stringify(value));
+
+test('production articles read current CMS author assignments and profile edits', async () => {
+  let author = { id: 7, name: 'First author', description: 'Original bio' };
+  const api = cms(async (url, options) => {
+    assert.equal(options.cache, 'no-store');
+    return Response.json([{ id: 1, slug: 'story', author: author.id, _embedded: { author: [author] } }]);
+  }, 'production');
+  assert.equal(api.getPostAuthor(await api.getPostBySlug('story')), 'First author');
+  author = { ...author, description: 'Updated bio' };
+  assert.equal(api.getPostAuthorProfile(await api.getPostBySlug('story')).description, 'Updated bio');
+  author = { id: 8, name: 'Replacement author' };
+  assert.equal(api.getPostAuthor(await api.getPostBySlug('story')), 'Replacement author');
+});
+
+test('article resolves a missing embedded author and survives an unavailable user endpoint', async () => {
+  let unavailable = false;
+  const api = cms(async url => {
+    if (new URL(url).pathname.endsWith('/users/7')) {
+      return unavailable ? new Response(null, { status: 401 }) : Response.json({ id: 7, name: 'CMS author', slug: 'cms-author' });
+    }
+    return Response.json([{ id: 1, slug: 'story', author: 7 }]);
+  });
+  const post = await api.getPostBySlug('story');
+  assert.equal(api.getPostAuthor(post), 'CMS author');
+  assert.equal(api.getPostAuthorSlug(post), 'cms-author');
+  unavailable = true;
+  assert.equal((await api.getPostBySlug('story')).id, 1);
+});
 
 test('saved magazine archive includes working PDFs and covers back to issue one', async () => {
   const api = cms(async () => Response.json([]));

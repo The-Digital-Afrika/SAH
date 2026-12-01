@@ -1,3 +1,23 @@
+.magazines {
+  min-width: 0;
+  padding: 20px;
+  background: #fff;
+}
+
+.magazines > h2 {
+  margin: 0 0 24px;
+  color: var(--brand-pink);
+  font: 400 clamp(32px, 5cqi, 42px)/1.05 var(--heading-font);
+}
+
+.magazines > a {
+  display: inline-block;
+  margin-top: 24px;
+  color: #666;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .page:global(.home-page.modern-home) :global(.home-top-stories--expanded .home-top-stories-grid),
 .page:global(.home-page.modern-home) :global(.home-guides-grid--articles-only .home-guides-articles) {
   display: grid !important;

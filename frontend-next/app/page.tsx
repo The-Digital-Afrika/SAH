@@ -4,8 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { Fragment } from "react";
 import CategorySection from "@/components/CategorySection";
-import ArticleCard from "@/components/ArticleCard";
 import FeaturedStoryCard from "@/components/FeaturedStoryCard";
+import MagazineCard from "@/components/MagazineCard";
+import libraryStyles from "@/components/MagazineLibrary.module.css";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import NewsletterForm from "@/components/NewsletterForm";
@@ -24,14 +25,14 @@ import {
 } from "@/lib/wordpress";
 
 export const metadata: Metadata = {
-  title: "Home&School",
+  title: { absolute: "Home & School" },
   description:
     "Education, parenting, development, magazine, and partner resources for South African homeschool families.",
   alternates: {
     canonical: "/",
   },
   openGraph: {
-    title: "Home&School",
+    title: "Home & School",
     description:
       "Education, parenting, development, magazine, and partner resources for South African homeschool families.",
     url: "/",
@@ -64,8 +65,8 @@ export default async function Home() {
   const [livePosts, magazines, partnerSection, ...categorySections] = await Promise.all([
     getPosts({ perPage: 40 }),
     getMagazinePosts(),
-    getPostsByCategory("partner-2", 1, 8),
-    ...categoryConfigs.map((category) => getPostsByCategory(category.slug, 1, 8)),
+    getPostsByCategory("partner-2", 1, 4),
+    ...categoryConfigs.map((category) => getPostsByCategory(category.slug, 1, 4)),
   ]);
   const posts = livePosts.length ? livePosts : (indexedPosts as unknown as WPPost[]).slice(0, 40);
   const featuredMagazine = magazines[0];
@@ -80,8 +81,8 @@ export default async function Home() {
           <section className="home-editorial-showcase" aria-label="Featured homeschool stories">
             {posts[0] ? <FeaturedStoryCard post={posts[0]} home /> : null}
 
-            <CategorySection category={{ name: "Partners" }} posts={partnerSection.posts} limit={8} />
             <CategorySection category={{ name: "Top stories" }} posts={posts.slice(0, 4)} />
+            <CategorySection category={{ name: "Partners" }} posts={partnerSection.posts} limit={4} />
             {!posts.length ? (
               <p className="archive-loading">Latest stories are temporarily unavailable. Please check back soon.</p>
             ) : null}
@@ -115,7 +116,7 @@ export default async function Home() {
                     description: config.description,
                   }}
                   posts={section.posts}
-                  limit={8}
+                  limit={4}
                 />
                 {index < categorySections.length - 1 ? (
                   <AdBanner placement="home-middle" idSuffix={`category-${config.slug}`}
@@ -125,24 +126,25 @@ export default async function Home() {
             ) : null;
           })}
 
+          <AdBanner
+            placement="home-middle"
+            idSuffix="before-magazines"
+            wrapClassName="home-ad-row modern-ad-row home-category-ad"
+            fallback
+          />
+
+          <section className={homeStyles.magazines} aria-labelledby="home-magazines-title">
+            <h2 id="home-magazines-title">Magazines</h2>
+            <div className={libraryStyles.grid}>
+              {magazines.slice(0, 4).map(issue => <MagazineCard issue={issue} home key={issue.id} />)}
+            </div>
+            <Link href="/magazines">Browse all magazines</Link>
+          </section>
 
           <AdBanner placement="home-middle" idSuffix="before-resources"
             wrapClassName="home-ad-row modern-ad-row home-category-ad mobile-after-cooking" fallback />
 
-          <section className="home-section home-section--soft" aria-label="Education guides">
-            <div className="home-split home-guides-grid home-guides-grid--articles-only">
-              <div className="article-stack home-guides-articles">
-                {posts.length ? (
-                  posts.slice(8, 12).map(post => <ArticleCard key={post.id} post={post} className="home-guide-card" editorial />)
-                ) : (
-                  <p className="archive-loading">Education guides will appear here as soon as WordPress is reachable.</p>
-                )}
-              </div>
-
-            </div>
-          </section>
-
-          <CategorySection category={{ name: "More stories" }} posts={posts.slice(12)} limit={28} />
+          <CategorySection category={{ name: "More stories" }} posts={posts.slice(12)} limit={4} />
         </SectionPageLayout>
       </main>
 

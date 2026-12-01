@@ -112,6 +112,7 @@ export default async function ArticlePage({ params }: ArticlePageProps) {
               <header className={styles.heading}>
                 <p className={styles.category}>{category}</p>
                 <h1>{getPostTitle(post)}</h1>
+                <p className={styles.byline}>By <Link href={authorHref}>{getPostAuthor(post)}</Link></p>
               </header>
               {magazineIssue ? <MagazineArticleReader issue={magazineIssue} /> : null}
               <p className={styles.intro}><em>{getPostExcerpt(post)}</em></p>

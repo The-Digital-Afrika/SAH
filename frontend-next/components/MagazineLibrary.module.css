@@ -10,6 +10,29 @@
 .actions a { font-size: 14px; font-weight: 700; color: #d91f50; text-underline-offset: 4px; }
 .actions a:hover { color: #333; }
 .cover:focus-visible, .actions a:focus-visible { outline: 2px solid #ff2c59; outline-offset: 4px; }
+.issue.homeIssue {
+  display: flex;
+  flex-direction: column;
+  grid-row: auto;
+  padding: 0;
+}
+.homeIssue > .cover {
+  order: -1;
+  margin-bottom: 20px;
+  border-radius: 8px 8px 0 0;
+}
+.issue.homeIssue > h2 {
+  color: var(--brand-pink);
+  font: 400 24px/1.2 var(--heading-font);
+  margin-bottom: 14px;
+}
+.issue.homeIssue > p {
+  color: #999;
+  font: 400 16px/1.4 var(--body-font);
+  margin-bottom: 16px;
+}
+.homeIssue > .actions { margin-top: auto; padding-top: 0; }
+.homeIssue > .actions a { color: #666; }
 @media (max-width: 600px) {
   .grid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .library.library { padding: 22px 16px; }

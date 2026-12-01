@@ -15,15 +15,15 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://homeandschool.co.za
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "Home&School",
-    template: "%s | Home&School",
+    default: "Home & School",
+    template: "%s | Home & School",
   },
   description:
     "Practical education, parenting, development, partner, and magazine resources for South African homeschooling families.",
   openGraph: {
     type: "website",
-    siteName: "Home&School",
-    title: "Home&School",
+    siteName: "Home & School",
+    title: "Home & School",
     description:
       "Practical education, parenting, development, partner, and magazine resources for South African homeschooling families.",
     url: siteUrl,
