@@ -50,7 +50,8 @@ export default async function RootLayout({
     <html lang="en" className={`${headingFont.variable} ${bodyFont.variable}`}>
       <body>
         {(process.env.NEXT_PUBLIC_STAGING !== "true" ||
-          process.env.NEXT_PUBLIC_ENABLE_TEST_ADS === "true") && (
+          process.env.NEXT_PUBLIC_ENABLE_TEST_ADS === "true" ||
+          process.env.NEXT_PUBLIC_ENABLE_REAL_ADS === "true") && (
           <>
             <Script id="google-publisher-tag-setup" strategy="beforeInteractive">{`
               window.googletag = window.googletag || {cmd: []};

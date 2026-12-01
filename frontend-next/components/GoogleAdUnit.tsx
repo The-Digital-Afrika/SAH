@@ -271,12 +271,14 @@ function GoogleAdUnitInternal({ ad, sizeClass, className = "", idSuffix }: Googl
 export default function GoogleAdUnit(props: GoogleAdUnitProps) {
   if (
     process.env.NEXT_PUBLIC_STAGING === "true" &&
-    process.env.NEXT_PUBLIC_ENABLE_TEST_ADS !== "true"
+    process.env.NEXT_PUBLIC_ENABLE_TEST_ADS !== "true" &&
+    process.env.NEXT_PUBLIC_ENABLE_REAL_ADS !== "true"
   ) {
     return null;
   }
 
-  if (process.env.NEXT_PUBLIC_STAGING === "true") {
+  if (process.env.NEXT_PUBLIC_STAGING === "true" &&
+      process.env.NEXT_PUBLIC_ENABLE_REAL_ADS !== "true") {
     if (!props.ad.google) return null;
 
     const banner = props.ad.google.adUnitCode.split("/").pop() === "sahomeschooling_home_leaderboard";
