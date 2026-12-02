@@ -22,8 +22,13 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   images: {
-    unoptimized: process.env.NEXT_PUBLIC_STAGING === "true",
+    unoptimized: true,
     remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "homeandschool.co.za",
+        pathname: "/wordpress/wp-content/uploads/**",
+      },
       {
         protocol: "https",
         hostname: "staging.homeandschool.co.za",

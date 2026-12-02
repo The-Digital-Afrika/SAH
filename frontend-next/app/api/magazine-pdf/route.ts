@@ -5,10 +5,10 @@ const isStaging = process.env.NEXT_PUBLIC_STAGING === "true";
 const allowedHosts = new Set(
   isStaging
     ? ["staging.homeandschool.co.za"]
-    : ["cms.homeandschool.co.za", "sahomeschooling.com", "www.sahomeschooling.com"]
+    : ["homeandschool.co.za", "cms.homeandschool.co.za", "sahomeschooling.com", "www.sahomeschooling.com"]
 );
 
-const allowedPath = isStaging
+const allowedPath = (hostname: string) => isStaging || hostname === "homeandschool.co.za"
   ? /^\/wordpress\/wp-content\/uploads\/[0-9]{4}\/[0-9]{2}\/[a-zA-Z0-9_.-]+\.pdf$/i
   : /^\/wp-content\/uploads\/[0-9]{4}\/[0-9]{2}\/[a-zA-Z0-9_.-]+\.pdf$/i;
 
@@ -36,7 +36,7 @@ export async function GET(request: NextRequest) {
     pdfUrl.username ||
     pdfUrl.password ||
     !allowedHosts.has(pdfUrl.hostname) ||
-    !allowedPath.test(pdfUrl.pathname) ||
+    !allowedPath(pdfUrl.hostname).test(pdfUrl.pathname) ||
     pdfUrl.pathname.includes("..") ||
     Boolean(pdfUrl.search)
   ) {
