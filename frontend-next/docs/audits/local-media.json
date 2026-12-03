@@ -1,0 +1,46 @@
+{
+  "sources": {
+    "https://sahomeschooling.com/wp-content/uploads/2025/11/image.png": "/media-archive/2025/11/image.png",
+    "https://sahomeschooling.com/wp-content/uploads/2025/08/image.png": "/media-archive/2025/08/image.png",
+    "https://sahomeschooling.com/wp-content/uploads/2025/04/SAH_logo-1.jpg": "/media-archive/2025/04/SAH_logo-1.jpg",
+    "https://sahomeschooling.com/wp-content/uploads/2026/08/SAHAB_August-2026_Cover-1-scaled.png": "/media-archive/2026/08/SAHAB_August-2026_Cover-1-scaled.png",
+    "https://sahomeschooling.com/wp-content/uploads/2026/04/SAHAB_March-2026_Cover-scaled.png": "/media-archive/2026/04/SAHAB_March-2026_Cover-scaled.png"
+  },
+  "results": {
+    "/media-archive/2025/11/image.png": {
+      "ok": true,
+      "contentType": "image/png",
+      "bytes": 65839,
+      "sha256": "abe18f32c6691b1d3957fb16e75b77f4bcd89ffbdde5eaf07addab67c4e482dc",
+      "locallyArchived": true
+    },
+    "/media-archive/2025/08/image.png": {
+      "ok": true,
+      "contentType": "image/png",
+      "bytes": 650504,
+      "sha256": "7353ee6d89f8219effd547a4600aceb71ff588c97a1d6f40585cf920b97994a9",
+      "locallyArchived": true
+    },
+    "/media-archive/2025/04/SAH_logo-1.jpg": {
+      "ok": true,
+      "contentType": "image/jpeg",
+      "bytes": 53588,
+      "sha256": "fda05ddf5221654cd6fb93ffd24346dfc67053bf06b2e21799b3ff7a76798cfa",
+      "locallyArchived": true
+    },
+    "/media-archive/2026/08/SAHAB_August-2026_Cover-1-scaled.png": {
+      "ok": true,
+      "contentType": "image/png",
+      "bytes": 3519806,
+      "sha256": "629fa1d8487853cb8d2137da7d37ef0d22640c9cd99170701095fa8802fffd21",
+      "locallyArchived": true
+    },
+    "/media-archive/2026/04/SAHAB_March-2026_Cover-scaled.png": {
+      "ok": true,
+      "contentType": "image/png",
+      "bytes": 3356564,
+      "sha256": "4c0e97a248f7b1fbb61e1eaa9ff20da35d2ea81d44a2c4e79fb4f2be895ce448",
+      "locallyArchived": true
+    }
+  }
+}
