@@ -63,6 +63,34 @@ test('staging PDF uses its own WordPress and never falls back to production', as
 test('PDF handler honors the configured current CMS path and rejects unsafe URLs', async () => {
   const api = route(pdfRoute, { env: { NEXT_PUBLIC_WP_API_URL: 'https://staging.homeandschool.co.za/wordpress/wp-json' }, fetch: async () => new Response('%PDF-') });
   assert.equal((await api.GET(request('https://staging.homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf'))).status, 200);
+  const productionUrl = 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
+  const production = route(pdfRoute, {
+    env: { NEXT_PUBLIC_WP_API_URL: 'https://homeandschool.co.za/wordpress/wp-json' },
+    fetch: async (url, options) => {
+      assert.equal(url, productionUrl);
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.cache, 'no-store');
+      assert.equal(options.headers.get('range'), 'bytes=0-4');
+      return new Response('%PDF-', { status: 206, headers: { 'content-range': 'bytes 0-4/100', 'content-type': 'application/pdf' } });
+    },
+  });
+  const streamed = await production.GET(request(productionUrl, 'bytes=0-4'));
+  assert.equal(streamed.status, 206);
+  assert.equal(streamed.headers.get('content-range'), 'bytes 0-4/100');
+  assert.equal(await streamed.text(), '%PDF-');
+  // Neither deployment may contact another origin or a different upload root.
+  for (const url of [
+    'https://staging.homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf',
+    'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf',
+    'https://homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf',
+    'https://sahomeschooling.com/wordpress/wp-content/uploads/2026/11/issue.pdf',
+    'https://www.sahomeschooling.com/wordpress/wp-content/uploads/2026/11/issue.pdf',
+    'https://homeandschool.co.za:8443/wordpress/wp-content/uploads/2026/11/issue.pdf',
+    'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/%2e%2e/issue.pdf',
+  ]) assert.equal((await production.GET(request(url))).status, 400);
+  assert.equal((await api.GET(request(productionUrl))).status, 400);
+  const retiredConfig = route(pdfRoute, { env: { NEXT_PUBLIC_WP_API_URL: 'https://sahomeschooling.com/wp-json' } });
+  assert.equal((await retiredConfig.GET(request('https://sahomeschooling.com/wp-content/uploads/2026/11/issue.pdf'))).status, 400);
   for (const url of [
     'http://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf',
     'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf?redirect=1',

@@ -14,11 +14,14 @@ const mediaPath =
   wordpressApi.pathname.replace(/\/wp-json\/?$/, "") +
   "/wp-content/uploads/";
 
-const currentHosts = new Set(
-  isStaging
-    ? ["staging.homeandschool.co.za"]
-    : ["homeandschool.co.za", "cms.homeandschool.co.za"]
-);
+// The flag chooses a default, but an explicit API URL selects the CMS.
+// Trust only current Home & School hosts; the exact origin and media path
+// checks below restrict each deployment to that one configured CMS.
+const currentHosts = new Set([
+  "homeandschool.co.za",
+  "cms.homeandschool.co.za",
+  "staging.homeandschool.co.za",
+]);
 
 const pdfFilename =
   /^[0-9]{4}\/[0-9]{2}\/[a-zA-Z0-9_.-]+\.pdf$/i;
