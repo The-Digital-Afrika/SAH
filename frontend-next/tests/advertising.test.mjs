@@ -24,6 +24,7 @@ function adCatalog(env) {
   const requests = [];
   const cacheReads = [];
   const api = load('lib/wordpress.ts', name => {
+    if (name === 'react') return { cache: fn => fn };
     if (name === 'next/cache') return { unstable_cache: fn => (...args) => { cacheReads.push(args); return fn(...args); } };
     if (name === '@/lib/wordpress-payload') return {};
     throw new Error(`Unexpected dependency: ${name}`);

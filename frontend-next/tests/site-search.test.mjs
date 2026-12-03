@@ -7,6 +7,7 @@ import ts from 'typescript';
 let networkCalls = 0;
 const cache = new Map();
 function load(name) {
+  if (name === 'react') return { cache: fn => fn };
   if (cache.has(name)) return cache.get(name);
   if (name === 'next/cache') return { unstable_cache: fn => fn };
   if (name.endsWith('.json')) return JSON.parse(readFileSync(new URL('../' + name.replace('@/', ''), import.meta.url)));

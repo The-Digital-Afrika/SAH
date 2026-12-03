@@ -10,7 +10,8 @@ import NewsletterAdStack from "@/components/NewsletterAdStack";
 import SectionPageLayout from "@/components/SectionPageLayout";
 import MoreStories from "@/components/MoreStories";
 import MobileSectionFeed from "@/components/MobileSectionFeed";
-import { getCategoryBySlug, getPostsByCategory } from "@/lib/wordpress";
+import { getCategoryBySlug, getCategoryPageData } from "@/lib/wordpress";
+import { pageNumber } from "@/lib/pagination";
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
@@ -68,8 +69,8 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
 
 export default async function CategoryPage({ params, searchParams }: CategoryPageProps) {
   const [{ slug }, { page: pageParam }] = await Promise.all([params, searchParams]);
-  const page = Math.max(Number(pageParam ?? "1"), 1);
-  const { category, posts, totalPages } = await getPostsByCategory(slug, page, 40);
+  const page = pageNumber(pageParam);
+  const { category, posts, totalPages } = await getCategoryPageData(slug, page, 40);
   const pageCategory = category ?? {
     id: 0,
     count: 0,

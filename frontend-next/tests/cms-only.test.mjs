@@ -12,6 +12,7 @@ function cms(fetch, nodeEnv = 'development') {
     exports, fetch, URL, URLSearchParams, AbortSignal, Response,
     process: { env: { NODE_ENV: nodeEnv } }, console: { warn() {} },
     require(name) {
+      if (name === 'react') return { cache: fn => fn };
       if (name === 'next/cache') return { unstable_cache: fn => fn };
       if (name === '@/lib/wordpress-payload') return { prepareWordPressCacheValue: v => v, resolveWordPressCacheValue: async v => v };
       if (name === '@/lib/takeover') return { parseTakeoverConfig: () => null };

@@ -22,7 +22,8 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   images: {
-    unoptimized: true,
+    unoptimized: process.env.NEXT_PUBLIC_STAGING === "true",
+    minimumCacheTTL: 3600,
     remotePatterns: [
       {
         protocol: "https",

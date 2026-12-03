@@ -62,6 +62,7 @@ test('CMS pagination excludes saved issues, while the magazine reader preserves 
     return Response.json(posts, { headers: { 'x-wp-total': String(total), 'x-wp-totalpages': String(Math.ceil(total / size)) } });
   };
   const wp = loadModule('../lib/wordpress.ts', name => {
+    if (name === 'react') return { cache: fn => fn };
     if (name === 'next/cache') return { unstable_cache: fn => fn };
     if (name.includes('wp-fallback-posts.json')) return [];
     if (name.includes('legacy-magazine-posts.json')) return legacy;

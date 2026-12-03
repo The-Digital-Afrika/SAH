@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { cache } from "react";
 import { prepareWordPressCacheValue, resolveWordPressCacheValue } from "@/lib/wordpress-payload";
 import type { TakeoverConfig } from "@/lib/takeover";
 
@@ -672,9 +673,9 @@ function logWordPressError(context: string, error: unknown) {
   console.warn(`[wordpress] ${context}: ${getErrorMessage(error)}`);
 }
 
-const pendingWordPressRequests = new Map<string, Promise<any>>();
+const pendingWordPressRequests = new Map<string, Promise<unknown>>();
 
-async function loadWordPressResponse(url: string, paginated = false) {
+const loadWordPressResponse = cache(async (url: string, paginated = false) => {
   const key = `${paginated}:${url}`;
   const existing = pendingWordPressRequests.get(key);
 
@@ -688,7 +689,7 @@ async function loadWordPressResponse(url: string, paginated = false) {
   } finally {
     pendingWordPressRequests.delete(key);
   }
-}
+});
 
 const maxConcurrentWordPressRequests = 3;
 let activeWordPressRequests = 0;
@@ -751,19 +752,34 @@ const cachedWordPressJson = unstable_cache(
 );
 
 const cachedWordPressPaginated = unstable_cache(
-  async (url: string) => prepareWordPressCacheValue(await loadWordPressResponse(url, true)),
-  ["wordpress-paginated-cms-only-v2"],
+  async (url: string, categoryListing: boolean) => {
+    const raw = await loadWordPressResponse(url, true) as PaginatedPosts;
+    return prepareWordPressCacheValue(categoryListing ? compactCategoryListing(raw) : raw);
+  },
+  ["wordpress-paginated-cms-only-v3"],
   { revalidate, tags: ["wordpress-paginated"] },
 );
 
-async function fetchWordPressJson(url: string) {
+const fetchWordPressJson = cache(async (url: string) => {
   if (process.env.NODE_ENV === "development") return loadWordPressResponse(url);
   return resolveWordPressCacheValue(await cachedWordPressJson(url), () => loadWordPressResponse(url));
-}
+});
 
-async function fetchWordPressPaginated(url: string) {
-  if (process.env.NODE_ENV === "development") return await loadWordPressResponse(url, true) as PaginatedPosts;
-  return await resolveWordPressCacheValue(await cachedWordPressPaginated(url), () => loadWordPressResponse(url, true)) as PaginatedPosts;
+const fetchWordPressPaginated = cache(async (url: string, categoryListing: boolean) => {
+  const load = async () => {
+    const raw = await loadWordPressResponse(url, true) as PaginatedPosts;
+    return categoryListing ? compactCategoryListing(raw) : raw;
+  };
+  if (process.env.NODE_ENV === "development") return load();
+  return await resolveWordPressCacheValue(await cachedWordPressPaginated(url, categoryListing), load) as PaginatedPosts;
+});
+
+// Category cards need excerpts, not ordinary article bodies. Keep magazine
+// content intact: its PDF/cover metadata is embedded in the article HTML.
+export function compactCategoryListing(result: PaginatedPosts): PaginatedPosts {
+  return { ...result, posts: result.posts.map(post => isMagazineArticle(post) ? post : {
+    ...post, content: { rendered: getPostExcerpt(post, 260) },
+  }) };
 }
 
 async function wpFetch<T>(path: string, params?: Record<string, string | number | undefined>) {
@@ -779,11 +795,12 @@ async function wpFetch<T>(path: string, params?: Record<string, string | number 
 async function wpFetchPaginated(
   path: string,
   params?: Record<string, string | number | undefined>,
+  categoryListing = false,
 ): Promise<PaginatedPosts> {
   const url = apiUrl(path, params);
 
   try {
-    return await fetchWordPressPaginated(url);
+    return await fetchWordPressPaginated(url, categoryListing);
   } catch (error) {
     throw new Error(`WordPress request failed: ${url} (${getErrorMessage(error)})`);
   }
@@ -793,7 +810,7 @@ function listParam(value?: number | number[]) {
   return Array.isArray(value) ? value.join(",") : value;
 }
 
-async function getCmsPosts(options: GetPostsOptions): Promise<PaginatedPosts> {
+async function getCmsPosts(options: GetPostsOptions, categoryListing = false): Promise<PaginatedPosts> {
   return wpFetchPaginated("/wp/v2/posts", {
     status: "publish",
     _embed: options.embed ?? 1,
@@ -803,7 +820,7 @@ async function getCmsPosts(options: GetPostsOptions): Promise<PaginatedPosts> {
     search: options.search,
     per_page: Math.min(100, Math.max(1, options.perPage ?? 10)),
     page: Number.isSafeInteger(options.page) && (options.page ?? 0) > 0 ? options.page! : 1,
-  });
+  }, categoryListing);
 }
 
 // Search must report CMS failures instead of presenting them as an empty result.
@@ -930,13 +947,25 @@ export async function getPostsByCategory(slug: string, page = 1, perPage = 9) {
     return { category: null, posts: [], total: 0, totalPages: 0 };
   }
 
-  const result = await getPaginatedPosts({
-    categories: category.id,
-    page,
-    perPage,
-  });
+  try {
+    const result = await getCmsPosts({ categories: category.id, page, perPage }, true);
+    return { category, ...result };
+  } catch (error) {
+    logWordPressError(`getPostsByCategory failed for "${slug}"`, error);
+    return { category, posts: [], total: 0, totalPages: 0 };
+  }
+}
 
-  return { category, ...result };
+export async function getCategoryPageData(slug: string, page: number, perPage = 40) {
+  // Start independent sidebar/mobile work before the category lookup -> posts
+  // dependency. React cache shares these results with the child components.
+  const [listing] = await Promise.all([
+    getPostsByCategory(slug, page, perPage),
+    getPosts({ perPage: 5 }),
+    getMagazinePosts(),
+    getLatestMagazine(),
+  ]);
+  return listing;
 }
 
 export async function getTags() {
@@ -1034,7 +1063,7 @@ export async function getMagazineEmbedData() {
   return parseDFlipIssues(page.content.rendered);
 }
 
-export async function getMagazinePosts() {
+export const getMagazinePosts = cache(async () => {
   const [embedResult, relatedPostResult] = await Promise.allSettled([
     getMagazineEmbedData(),
     getMagazineRelatedPosts(),
@@ -1082,9 +1111,9 @@ export async function getMagazinePosts() {
       ? issue.description.replace(/August 2026/gi, "September 2026")
       : issue.description,
   }))).sort((a, b) => (b.date ?? "").localeCompare(a.date ?? ""));
-}
+});
 
-export async function getLatestMagazine() {
+export const getLatestMagazine = cache(async () => {
   const result = await getPostsByTag("latest-magazine", 1, 5);
 
   const issues = result.posts
@@ -1096,7 +1125,7 @@ export async function getLatestMagazine() {
   }
 
   return (await getMagazinePosts())[0];
-}
+});
 
 export async function getMagazineBySlug(slug: string) {
   const issues = await getMagazinePosts();

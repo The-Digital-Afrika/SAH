@@ -249,6 +249,20 @@ WordPress fetches use a one-hour revalidation window:
 3600 seconds
 ```
 
+Category routes continue to read `searchParams` and render dynamically so `?page=2` is not collapsed into the landing page. The shared category renderer is used by Parenting, Development, Cooking & Bonding, Partners and Ask Dalena; Education has a separate layout using the same data loader. No forced-static configuration or public HTML caching is applied to these routes.
+
+Public JSON and paginated loaders use request-scoped React `cache` to share completed reads between metadata and components. Their existing `unstable_cache` entries still revalidate after 3600 seconds and retain the `wordpress-json` and `wordpress-paginated` webhook tags. Raw response memoization also prevents a cache-size marker from causing a second cold fetch in the same render. HTTP errors are thrown before persistent caching; error/empty-state fallbacks remain outside it. Preview/authenticated fetches remain separate and uncached.
+
+Category listing cache entries discard ordinary article bodies after deriving the visible excerpt. Titles, excerpts, authors, categories, featured images, pagination totals and magazine PDF/cover metadata are retained. Full article reads and generic post/search/magazine data are not projected. The listing mode is part of the persistent cache key. Public sidebar and mobile magazine work starts alongside category loading; identical work is reused by child components. More Stories shares an unfiltered candidate query when its count plus exclusion count fits within the API's 100-record limit; larger exclusions retain server-side filtering.
+
+Production Next Image optimization is enabled, with the existing image sizes, lazy-loaded cards and priority lead images retained. Staging keeps direct image delivery. The image cache minimum is 3600 seconds; upstream cache headers still apply independently. Font families, weights and the existing self-hosted `next/font`/`swap` setup are unchanged. No layout or typography changes are required.
+
+Local checks on 3 December 2026 measured prepared cache-value JSON for the saved 40-post fixture at 718,405 bytes before listing projection and 481,464 bytes after it (33% smaller). That fixture already fits the cache limit; it does not prove production cache misses or TTFB improvement. An oversized synthetic fixture verifies the previously ineffective marker path. A public 1024-pixel JPEG sample was 88,350 bytes; its locally generated 384-pixel WebP was 12,042 bytes, with a subsequent optimizer cache HIT. These measurements are not whole-page timings or a production benchmark. `scripts/check-category-performance.mjs` exercises page-2 links and the image optimizer after a production build.
+
+The production CMS REST restriction (HTTP 401) prevents a fresh-content prebuild and representative production TTFB measurements in this environment. Direct Next.js compilation can use the existing search snapshot, but its fallback pages must not be treated as complete live-content validation. Cache storage health and production cold/warm request traces cannot be inferred solely from HTTP timing measurements without observing that server.
+
+The cold category lookup must still finish before its category-ID-filtered posts query can start. Upstream responses are still requested in full before category projection, preserving magazine detection and article semantics. Generic oversized payloads remain outside the persistent data-cache size limit and are fetched afresh on a later request; memoization prevents redundant reads within a render rather than caching incomplete data. No production TTFB gain has been measured or claimed. Category HTML intentionally retains private/no-store headers while its public data uses the hourly cache.
+
 The data layer is designed to fail soft:
 
 - If WordPress requests fail, page rendering falls back to local fallback content where available.

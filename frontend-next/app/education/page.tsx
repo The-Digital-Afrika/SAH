@@ -7,7 +7,8 @@ import Header from "@/components/Header";
 import NewsletterAdStack from "@/components/NewsletterAdStack";
 import SectionPageLayout from "@/components/SectionPageLayout";
 import MobileSectionFeed from "@/components/MobileSectionFeed";
-import { getPostsByCategory } from "@/lib/wordpress";
+import { getCategoryPageData } from "@/lib/wordpress";
+import { pageNumber } from "@/lib/pagination";
 
 export const metadata: Metadata = {
   title: "Education Articles",
@@ -30,8 +31,8 @@ type ArticlesPageProps = {
 
 export default async function ArticlesPage({ searchParams }: ArticlesPageProps) {
   const { page: pageParam } = await searchParams;
-  const page = Math.max(Number(pageParam ?? "1"), 1);
-  const { posts, totalPages } = await getPostsByCategory("education", page, 40);
+  const page = pageNumber(pageParam);
+  const { posts, totalPages } = await getCategoryPageData("education", page, 40);
   const weekly = posts.slice(1, 5);
   const archivePosts = posts.slice(5);
 
