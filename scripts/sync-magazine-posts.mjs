@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 
-const api = new URL('https://sahomeschooling.com/wp-json/wp/v2/posts');
+const wordpressApi = process.env.NEXT_PUBLIC_WP_API_URL || 'https://cms.homeandschool.co.za/wp-json';
+const api = new URL(wordpressApi.replace(/\/$/, '') + '/wp/v2/posts');
 api.searchParams.set('per_page', '100');
 api.searchParams.set('search', 'out now');
 api.searchParams.set('_embed', '1');
@@ -10,7 +11,7 @@ if (!response.ok) throw new Error(`Magazine export failed: HTTP ${response.statu
 const records = await response.json();
 const posts = records.filter(post => /dflip|_df_book|df_option_/i.test(post.content.rendered)).map(post => ({
   ...pick(post, ['id', 'date', 'modified', 'slug', 'link', 'author', 'featured_media', 'categories', 'tags', 'title', 'excerpt', 'content']),
-  source_origin: 'https://sahomeschooling.com',
+  source_origin: wordpressApi.replace(/\/wp-json\/?$/, ''),
   aioseo_head_json: pick(post.aioseo_head_json ?? {}, ['twitter:image', 'og:image']),
   _embedded: {
     author: post._embedded?.author?.map(author => pick(author, ['id', 'name', 'slug', 'description', 'link', 'avatar_urls'])),

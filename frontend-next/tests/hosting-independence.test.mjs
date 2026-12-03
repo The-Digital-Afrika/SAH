@@ -1,0 +1,101 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import vm from 'node:vm';
+import { createHash } from 'node:crypto';
+import ts from 'typescript';
+
+function route(file, { env = {}, fetch = () => { throw new Error('Network must not be used'); } } = {}) {
+  class NextResponse extends Response {
+    static json(value, init) { return new NextResponse(JSON.stringify(value), init); }
+  }
+  const exports = {};
+  const source = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
+  vm.runInNewContext(outputText, { exports, URL, Headers, fetch, process: { env }, require(name) {
+    assert.equal(name, 'next/server');
+    return { NextResponse };
+  } });
+  return exports;
+}
+const pdfRoute = 'app/api/magazine-pdf/route.ts';
+const request = (url, range) => ({ nextUrl: new URL('https://homeandschool.co.za/api/magazine-pdf?url=' + encodeURIComponent(url)), headers: new Headers(range ? { range } : {}) });
+
+test('ads.txt remains available with all upstream hosting offline', async () => {
+  const r = await route('app/ads.txt/route.ts').GET();
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'text/plain; charset=utf-8');
+  assert.equal(await r.text(), 'google.com, pub-7390494468865717, DIRECT, f08c47fec0942fa0\n');
+});
+
+test('PDF handler refuses both retired domains without contacting them', async () => {
+  const api = route(pdfRoute);
+  for (const host of ['sahomeschooling.com', 'www.sahomeschooling.com']) {
+    assert.equal((await api.GET(request(`https://${host}/wp-content/uploads/2026/11/issue.pdf`))).status, 400);
+  }
+});
+
+test('production PDF uses current CMS and preserves streaming range responses', async () => {
+  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  const api = route(pdfRoute, { fetch: async (source, options) => {
+    assert.equal(source, url);
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.headers.get('range'), 'bytes=0-4');
+    return new Response('%PDF-', { status: 206, headers: { 'content-type': 'application/pdf', 'content-range': 'bytes 0-4/100', 'content-length': '5' } });
+  } });
+  const r = await api.GET(request(url, 'bytes=0-4'));
+  assert.equal(r.status, 206);
+  assert.equal(r.headers.get('content-range'), 'bytes 0-4/100');
+  assert.equal(await r.text(), '%PDF-');
+});
+
+test('staging PDF uses its own WordPress and never falls back to production', async () => {
+  const url = 'https://staging.homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
+  const api = route(pdfRoute, { env: { NEXT_PUBLIC_STAGING: 'true' }, fetch: async source => {
+    assert.equal(source, url);
+    return new Response('%PDF-', { headers: { 'content-type': 'application/pdf' } });
+  } });
+  assert.equal((await api.GET(request(url))).status, 200);
+  assert.equal((await api.GET(request(url.replace('staging.homeandschool.co.za/wordpress', 'cms.homeandschool.co.za')))).status, 400);
+  assert.equal((await route(pdfRoute).GET(request(url))).status, 400);
+});
+
+test('PDF handler honors the configured current CMS path and rejects unsafe URLs', async () => {
+  const api = route(pdfRoute, { env: { NEXT_PUBLIC_WP_API_URL: 'https://staging.homeandschool.co.za/wordpress/wp-json' }, fetch: async () => new Response('%PDF-') });
+  assert.equal((await api.GET(request('https://staging.homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf'))).status, 200);
+  for (const url of [
+    'http://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf',
+    'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf?redirect=1',
+    'https://user:pass@cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf',
+    'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/file.html',
+  ]) assert.equal((await route(pdfRoute).GET(request(url))).status, 400);
+});
+
+test('image configuration does not trust the retired website', () => {
+  const config = readFileSync(new URL('../next.config.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(config, /hostname:\s*"(?:www\.)?sahomeschooling\.com"/);
+  assert.match(config, /cms\.homeandschool\.co\.za/);
+  assert.match(config, /staging\.homeandschool\.co\.za/);
+});
+
+test('Ad Manager site targeting retains both compatibility values pending campaign review', () => {
+  const source = readFileSync(new URL('../components/GoogleAdUnit.tsx', import.meta.url), 'utf8');
+  assert.match(source, /site: \["homeandschool\.co\.za", "sahomeschooling\.com"\]/);
+});
+
+test('the deployed offline search index has no retired-host URLs', () => {
+  const index = readFileSync(new URL('../data/search-posts.json', import.meta.url), 'utf8').replaceAll('\\/', '/');
+  assert.doesNotMatch(index, /https?:\/\/(?:www\.)?sahomeschooling\.com\b/i);
+});
+
+test('historical media is migrated and the exact local copies remain self-contained', () => {
+  for (const file of ['wp-fallback-posts.json', 'legacy-magazine-posts.json']) {
+    const text = readFileSync(new URL('../data/' + file, import.meta.url), 'utf8');
+    assert.doesNotMatch(text, /sahomeschooling\.com[\\/]+wp-content/i, file);
+  }
+  const manifest = JSON.parse(readFileSync(new URL('../docs/audits/local-media.json', import.meta.url), 'utf8'));
+  for (const [url, record] of Object.entries(manifest.results)) {
+    const bytes = readFileSync(new URL('../public' + url, import.meta.url));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), record.sha256, url);
+  }
+});

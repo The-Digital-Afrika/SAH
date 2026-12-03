@@ -102,6 +102,8 @@ function commonTargeting(pathname: string) {
   const isHome = !path;
 
   return {
+    // Keep the legacy label until private campaign rules are reviewed. This is
+    // a targeting value, not a request to or dependency on the retired host.
     site: ["homeandschool.co.za", "sahomeschooling.com"],
     slug: isHome ? "home-2" : slug ?? section ?? "home-2",
     template: isHome ? "single-wide" : section ?? "next",

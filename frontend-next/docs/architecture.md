@@ -171,9 +171,9 @@ app/api/magazine-pdf/route.ts
 Purpose:
 
 - Proxies magazine PDFs from allowed hosts only.
-- Allows `sahomeschooling.com` and `www.sahomeschooling.com`.
+- Allows only the configured Home & School WordPress media origin and upload path (production CMS or staging WordPress).
 - Rejects non-PDF URLs and untrusted hosts.
-- Caches successful PDF responses for one hour.
+- Streams PDF range responses without caching or following redirects.
 
 This exists so the DFlip viewer can load remote WordPress-hosted PDF files through the Next.js app.
 
@@ -226,7 +226,7 @@ NEXT_PUBLIC_WP_API_URL
 Default:
 
 ```text
-https://sahomeschooling.com/wp-json
+https://cms.homeandschool.co.za/wp-json
 ```
 
 The app reads from these WordPress REST areas:
@@ -486,8 +486,8 @@ Metadata includes titles, descriptions, canonical paths, Open Graph basics, and 
 `next.config.ts` allows remote images from:
 
 ```text
-sahomeschooling.com
-www.sahomeschooling.com
+cms.homeandschool.co.za
+staging.homeandschool.co.za/wordpress/wp-content/uploads/
 secure.gravatar.com
 ```
 
@@ -557,8 +557,8 @@ Do not deploy root-level migration JSON files unless the hosting process explici
 ## Required Configuration
 
 ```text
-NEXT_PUBLIC_WP_API_URL=https://sahomeschooling.com/wp-json
-NEXT_PUBLIC_SITE_URL=https://sahomeschooling.com
+NEXT_PUBLIC_WP_API_URL=https://cms.homeandschool.co.za/wp-json
+NEXT_PUBLIC_SITE_URL=https://homeandschool.co.za
 NEXT_PUBLIC_GOOGLE_AD_NETWORK_CODE=23298734611
 WORDPRESS_WEBHOOK_SECRET=choose-a-secure-secret
 VERCEL_DEPLOY_HOOK_URL=

@@ -24,7 +24,7 @@ Open:
 http://localhost:3000
 ```
 ''' live link
-https://new.sahomeschooling.com
+https://homeandschool.co.za
 '''
 
 ## Documentation
@@ -62,8 +62,8 @@ npm start
 Important environment variables:
 
 ```text
-NEXT_PUBLIC_WP_API_URL=https://sahomeschooling.com/wp-json
-NEXT_PUBLIC_SITE_URL=https://sahomeschooling.com
+NEXT_PUBLIC_WP_API_URL=https://cms.homeandschool.co.za/wp-json
+NEXT_PUBLIC_SITE_URL=https://homeandschool.co.za
 NEXT_PUBLIC_GOOGLE_AD_NETWORK_CODE=23298734611
 WORDPRESS_WEBHOOK_SECRET=choose-a-secure-secret
 VERCEL_DEPLOY_HOOK_URL=

@@ -80,6 +80,7 @@ test('CMS pagination excludes saved issues, while the magazine reader preserves 
   assert.equal(october, null);
   const issue = wp.getMagazineIssueForPost(legacy[0]);
   assert.match(issue.pdfUrl, /October-2026\.pdf$/);
-  assert.equal(issue.slug, 'sa-homeschooling-magazine-october-2026');
+  assert.equal(issue.pdfUrl, 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/compressed-SA-Homeschooling-Magazine-October-2026.pdf');
+  assert.equal(issue.slug, 'compressed-sa-homeschooling-magazine-october-2026');
   assert.equal(wp.getMagazineIssueForPost({ ...primary[0], content: { rendered: '<p>A normal article.</p>' } }), null);
 });
