@@ -61,7 +61,7 @@ test('staging PDF uses its own WordPress and never falls back to production', as
 });
 
 test('PDF handler honors the configured current CMS path and rejects unsafe URLs', async () => {
-  const api = route(pdfRoute, { env: { NEXT_PUBLIC_WP_API_URL: 'https://staging.homeandschool.co.za/wordpress/wp-json' }, fetch: async () => new Response('%PDF-') });
+  const api = route(pdfRoute, { env: { NEXT_PUBLIC_WP_API_URL: 'https://staging.homeandschool.co.za/wordpress/wp-json' }, fetch: async () => new Response('%PDF-', { headers: { 'content-type': 'application/pdf' } }) });
   assert.equal((await api.GET(request('https://staging.homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf'))).status, 200);
   const productionUrl = 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
   const production = route(pdfRoute, {
@@ -126,4 +126,87 @@ test('historical media is migrated and the exact local copies remain self-contai
     const bytes = readFileSync(new URL('../public' + url, import.meta.url));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), record.sha256, url);
   }
+});
+
+test('PDF streams the first bytes before the upstream document finishes and propagates cancellation', async () => {
+  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  let canceled = false;
+  const controller = new AbortController();
+  const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('%PDF-')); }, cancel() { canceled = true; } });
+  const api = route(pdfRoute, { fetch: async (_, options) => {
+    assert.equal(options.signal, controller.signal);
+    assert.equal(options.headers.get('accept-encoding'), 'identity');
+    assert.equal(options.headers.has('authorization'), false);
+    assert.equal(options.headers.has('cookie'), false);
+    return new Response(stream, { headers: { 'content-type': 'application/pdf', 'accept-ranges': 'bytes', etag: '"issue-v1"' } });
+  } });
+  const input = { ...request(url), signal: controller.signal };
+  const r = await api.GET(input);
+  const reader = r.body.getReader();
+  assert.equal(new TextDecoder().decode((await reader.read()).value), '%PDF-');
+  assert.equal(r.headers.get('cache-control'), 'private, no-cache');
+  assert.equal(r.headers.get('etag'), '"issue-v1"');
+  await reader.cancel();
+  assert.equal(canceled, true);
+});
+
+test('PDF browser revalidation preserves validators and If-Range without shared caching', async () => {
+  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  const input = request(url);
+  input.headers.set('if-none-match', '"issue-v1"');
+  const api = route(pdfRoute, { fetch: async (_, options) => {
+    assert.equal(options.headers.get('if-none-match'), '"issue-v1"');
+    return new Response(null, { status: 304, headers: { etag: '"issue-v1"' } });
+  } });
+  const r = await api.GET(input);
+  assert.equal(r.status, 304);
+  assert.equal(await r.text(), '');
+  assert.equal(r.headers.get('cache-control'), 'private, no-cache');
+  const ranged = request(url, 'bytes=0-4');
+  ranged.headers.set('if-range', '"issue-v1"');
+  ranged.headers.set('cookie', 'session=private');
+  const response = await route(pdfRoute, { fetch: async (_, options) => {
+    assert.equal(options.headers.get('if-range'), '"issue-v1"');
+    assert.equal(options.headers.has('cookie'), false);
+    return new Response('%PDF-', { status: 206, headers: { 'content-type': 'application/pdf', 'content-range': 'bytes 0-4/100' } });
+  } }).GET(ranged);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  const noStore = await route(pdfRoute, { fetch: async () => new Response('%PDF-', { headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store' } }) }).GET(request(url));
+  assert.equal(noStore.headers.get('cache-control'), 'private, no-store');
+});
+
+test('invalid PDF ranges are rejected before any upstream request', async () => {
+  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  for (const range of ['bytes=4-0', 'bytes=-0', 'bytes=-', 'items=0-4', 'bytes=0-4,8-9', 'bytes=9007199254740992-']) {
+    assert.equal((await route(pdfRoute).GET(request(url, range))).status, 416);
+  }
+});
+
+test('PDF proxy preserves upstream 416 and handles missing, forbidden and unreachable files', async () => {
+  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  for (const status of [401, 403, 404, 416, 500]) {
+    const r = await route(pdfRoute, { fetch: async () => new Response('failure', { status, headers: { 'content-range': 'bytes */100' } }) }).GET(request(url, 'bytes=100-'));
+    assert.equal(r.status, status);
+    assert.equal(r.headers.get('cache-control'), 'private, no-store');
+    if (status === 416) assert.equal(r.headers.get('content-range'), 'bytes */100');
+  }
+  const failed = await route(pdfRoute, { fetch: async () => { throw new Error('Redirect refused or network offline'); } }).GET(request(url));
+  assert.equal(failed.status, 502);
+});
+
+test('PDF proxy refuses HTML, compressed range bodies and malformed partial responses', async () => {
+  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  for (const headers of [
+    { 'content-type': 'text/html', 'content-range': 'bytes 0-4/100' },
+    { 'content-type': 'application/pdf', 'content-encoding': 'gzip', 'content-range': 'bytes 0-4/100' },
+    { 'content-type': 'application/pdf' },
+    { 'content-type': 'application/pdf', 'content-range': 'bytes 9-0/100' },
+    { 'content-type': 'application/pdf', 'content-range': 'bytes 0-100/100' },
+  ]) {
+    const r = await route(pdfRoute, { fetch: async () => new Response('wrong', { status: 206, headers }) }).GET(request(url, 'bytes=0-4'));
+    assert.equal(r.status, 502);
+  }
+  const full = await route(pdfRoute, { fetch: async () => new Response('%PDF-', { headers: { 'content-type': 'application/pdf' } }) }).GET(request(url, 'bytes=0-4'));
+  assert.equal(full.status, 200, 'servers ignoring ranges must remain streamable');
+  assert.equal(full.headers.has('accept-ranges'), false, 'do not invent upstream range support');
 });

@@ -184,3 +184,104 @@ test('More Stories shares candidate queries without changing order or excluded a
   await MoreStories({ exclude: Array.from({ length: 100 }, (_, i) => i + 1), count: 20 });
   assert.equal(calls.at(-1).exclude.length, 100, 'large exclusion lists must retain server filtering');
 });
+
+test('missing optional magazine page is cached, never falls back to a trashed ID, and supports a future publication', async () => {
+  const legacy = JSON.parse(readFileSync(new URL('../data/legacy-magazine-posts.json', import.meta.url), 'utf8'));
+  let page = null;
+  const h = harness({ fetchOverride: async url => {
+    assert.notEqual(url.pathname.split('/').pop(), '1788');
+    if (url.pathname.endsWith('/pages')) {
+      assert.equal(url.searchParams.get('status'), 'publish');
+      assert.equal(url.searchParams.get('_fields'), 'id,slug,content');
+      assert.equal(url.searchParams.has('_embed'), false);
+      return Response.json(page ? [page] : []);
+    }
+    return Response.json([]);
+  } });
+  const historical = plain(await h.api.getMagazinePosts());
+  h.nextRender(); await h.api.getMagazinePosts();
+  assert.equal(h.requests.filter(url => url.pathname.endsWith('/pages')).length, 1);
+  page = { id: 9999, slug: 'magazine', content: legacy[0].content };
+  h.invalidate();
+  const next = await h.api.getMagazinePosts();
+  const pdf = h.api.getMagazineIssueForPost(legacy[0]).pdfUrl;
+  assert.ok(next.some(issue => issue.pdfUrl === pdf), 'future published magazine page must be discoverable after invalidation');
+  for (const issue of historical) assert.deepEqual(plain(next.find(item => item.pdfUrl === issue.pdfUrl)), issue, 'local historical issues must remain byte-for-byte equivalent');
+});
+
+test('magazine searches retain both terms and all pages; publication invalidation reveals a new issue', async () => {
+  const rows = Array.from({ length: 101 }, (_, i) => ({ ...fixture[0], id: 8000 + i, slug: `magazine-volume-${i}`, date: '2026-11-01T10:00:00', title: { rendered: `Magazine volume ${i}` }, excerpt: { rendered: `Editorial description ${i}` }, content: { rendered: `<p><a href="https://cms.homeandschool.co.za/wp-content/uploads/2026/11/magazine-volume-${i}.pdf">Read magazine</a></p>` } }));
+  const h = harness({ fetchOverride: async url => {
+    if (!url.pathname.endsWith('/posts')) return Response.json([]);
+    assert.equal(url.searchParams.get('status'), 'publish');
+    assert.equal(url.searchParams.get('_embed'), 'wp:featuredmedia');
+    assert.ok(url.searchParams.get('_fields').split(',').includes('content'));
+    assert.ok(!url.searchParams.get('_fields').split(',').includes('meta'));
+    const data = url.searchParams.get('search') === 'issue' ? rows.slice(0, 1) : rows;
+    const page = Number(url.searchParams.get('page'));
+    return Response.json(data.slice((page - 1) * 100, page * 100), { headers: { 'x-wp-total': String(data.length), 'x-wp-totalpages': String(Math.ceil(data.length / 100)) } });
+  } });
+  const initial = await h.api.getMagazinePosts();
+  assert.equal(initial.filter(issue => issue.sourcePost).length, 101);
+  assert.ok(h.requests.some(url => url.searchParams.get('search') === 'issue'));
+  assert.ok(h.requests.some(url => url.searchParams.get('page') === '2'));
+  const published = { ...rows[0], id: 99999, slug: 'fresh-magazine', date: '2026-12-03T10:00:00', title: { rendered: 'Newly published magazine' }, content: { rendered: '<a href="https://cms.homeandschool.co.za/wp-content/uploads/2026/12/fresh-magazine.pdf">Read magazine</a>' } };
+  rows.unshift(published);
+  const invalidated = [], paths = [];
+  const webhook = compile(readFileSync(new URL('../app/api/wordpress/deploy/route.ts', import.meta.url), 'utf8'), name => {
+    if (name === '@/lib/category-path') return { getCategoryPath: slug => '/' + slug };
+    if (name === 'next/server') return { NextResponse: { json: (value, options) => Response.json(value, options) } };
+    if (name === 'next/cache') return {
+      revalidateTag: (tag, options) => {
+        invalidated.push([tag, options]);
+        h.registrations.forEach((registration, i) => { if (registration.tags.includes(tag)) h.stores[i].clear(); });
+      },
+      revalidatePath: path => paths.push(path),
+    };
+    throw new Error(name);
+  }, { process: { env: { WORDPRESS_WEBHOOK_SECRET: 'test-only-secret' } } });
+  const input = secret => ({ headers: new Headers({ 'x-wordpress-webhook-secret': secret }), nextUrl: new URL('https://homeandschool.co.za/api/wordpress/deploy'), json: async () => ({ slug: published.slug }) });
+  assert.equal((await webhook.POST(input('wrong'))).status, 401);
+  assert.equal(invalidated.length, 0);
+  assert.equal((await webhook.POST(input('test-only-secret'))).status, 200);
+  assert.deepEqual(plain(invalidated), [['wordpress-json', { expire: 0 }], ['wordpress-paginated', { expire: 0 }]]);
+  assert.ok(paths.includes('/magazines'));
+  h.nextRender();
+  const fresh = await h.api.getMagazinePosts();
+  assert.equal(fresh[0].sourcePost.id, 99999);
+  assert.equal(fresh[0].date, published.date);
+  assert.equal(fresh[0].pdfUrl, 'https://cms.homeandschool.co.za/wp-content/uploads/2026/12/fresh-magazine.pdf');
+  for (const previous of initial) assert.ok(fresh.some(issue => issue.pdfUrl === previous.pdfUrl));
+});
+
+test('unavailable optional magazine data cannot hold category articles open', async () => {
+  let release;
+  const optional = new Promise(resolve => { release = resolve; });
+  const h = harness({ fetchOverride: async url => {
+    if (url.pathname.endsWith('/pages')) { await optional; return Response.json([]); }
+    if (url.pathname.endsWith('/categories')) return Response.json([{ id: 16, slug: 'education', name: 'Education' }]);
+    if (url.pathname.endsWith('/posts')) return Response.json(fixture.slice(0, 1));
+    return Response.json([]);
+  } });
+  let timer;
+  try {
+    const result = await Promise.race([h.api.getCategoryPageData('education', 1, 40), new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Optional magazine page blocked category listing')), 1000); })]);
+    assert.equal(result.posts[0].id, fixture[0].id);
+  } finally { clearTimeout(timer); release(); }
+  await h.api.getMagazinePosts();
+});
+
+test('embedded native PDF reader defers loading and reader links disable prefetch', () => {
+  const { default: Reader } = compile(readFileSync(new URL('../components/MagazineArticleReader.tsx', import.meta.url), 'utf8'), name => {
+    if (name === 'react/jsx-runtime') return require(name);
+    if (name === '@/lib/wordpress') return { getMagazinePdfReaderUrl: () => '/api/magazine-pdf?url=public' };
+    return { default: {} };
+  });
+  const tree = Reader({ issue: { title: 'Magazine', pdfUrl: 'public' } });
+  assert.equal(tree.props.children[0].type, 'iframe');
+  assert.equal(tree.props.children[0].props.loading, 'lazy');
+  assert.match(tree.props.children[0].props.src, /#toolbar=1&navpanes=0$/);
+  for (const file of ['components/LatestMagazine.tsx', 'components/MobileMagazineFeed.tsx', 'app/page.tsx']) {
+    assert.match(readFileSync(new URL('../' + file, import.meta.url), 'utf8'), /prefetch=\{false\}/, file);
+  }
+});

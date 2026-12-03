@@ -27,7 +27,7 @@ export default function MobileMagazineFeed({ magazines }: { magazines: MagazineI
         {index === 1 && <>
           <section className="section-most-recent" aria-labelledby="magazines-mobile-recent-title">
             <h2 id="magazines-mobile-recent-title">Most Recent</h2>
-            <ol>{magazines.slice(0, 5).map(issue => <li key={issue.id + issue.slug}><Link href={getMagazineReaderUrl(issue) ?? "/magazines"}>{issue.title}</Link></li>)}</ol>
+            <ol>{magazines.slice(0, 5).map(issue => <li key={issue.id + issue.slug}><Link prefetch={false} href={getMagazineReaderUrl(issue) ?? "/magazines"}>{issue.title}</Link></li>)}</ol>
           </section>
           {ad("after-recent")}
         </>}

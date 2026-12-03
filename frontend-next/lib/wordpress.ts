@@ -172,6 +172,7 @@ export type SiteAd = {
 };
 
 type GetPostsOptions = {
+  fields?: string;
   perPage?: number;
   page?: number;
   categories?: number | number[];
@@ -812,6 +813,7 @@ function listParam(value?: number | number[]) {
 
 async function getCmsPosts(options: GetPostsOptions, categoryListing = false): Promise<PaginatedPosts> {
   return wpFetchPaginated("/wp/v2/posts", {
+    _fields: options.fields,
     status: "publish",
     _embed: options.embed ?? 1,
     categories: listParam(options.categories),
@@ -959,8 +961,8 @@ export async function getPostsByCategory(slug: string, page = 1, perPage = 9) {
 export async function getCategoryPageData(slug: string, page: number, perPage = 40) {
   // Start independent sidebar/mobile work before the category lookup -> posts
   // dependency. React cache shares these results with the child components.
-  const [listing] = await Promise.all([
-    getPostsByCategory(slug, page, perPage),
+  const listing = getPostsByCategory(slug, page, perPage);
+  void Promise.allSettled([
     getPosts({ perPage: 5 }),
     getMagazinePosts(),
     getLatestMagazine(),
@@ -1398,18 +1400,13 @@ export function getAuthorEmail(author: WPAuthor | null | undefined) {
 async function getMagazineWordPressPage() {
   try {
     const pages = await wpFetch<WPPage[]>("/wp/v2/pages", {
-      _embed: 1,
+      status: "publish",
+      _fields: "id,slug,content",
       slug: "magazine",
       per_page: 1,
     });
 
-    if (pages[0]) return pages[0];
-
-    if (process.env.NEXT_PUBLIC_STAGING === "true") return null;
-
-    return await wpFetch<WPPage>("/wp/v2/pages/1788", {
-      _embed: 1,
-    });
+    return pages[0] ?? null;
   } catch (error) {
     logWordPressError("getMagazineWordPressPage failed", error);
     return null;
@@ -1418,9 +1415,11 @@ async function getMagazineWordPressPage() {
 
 async function getMagazineRelatedPosts() {
   const [magazineResult, issueResult] = await Promise.allSettled([
-    getPosts({ perPage: 100, search: "magazine", embed: "wp:featuredmedia" }),
-    getPosts({ perPage: 100, search: "issue", embed: "wp:featuredmedia" }),
+    getMagazineSearchPosts("magazine"),
+    getMagazineSearchPosts("issue"),
   ]);
+  if (magazineResult.status === "rejected") logWordPressError("Magazine search failed", magazineResult.reason);
+  if (issueResult.status === "rejected") logWordPressError("Issue search failed", issueResult.reason);
   const posts = [
     ...(magazineResult.status === "fulfilled" ? magazineResult.value : []),
     ...(issueResult.status === "fulfilled" ? issueResult.value : []),
@@ -1438,6 +1437,19 @@ async function getMagazineRelatedPosts() {
       return true;
     })
     .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+}
+
+async function getMagazineSearchPosts(search: string) {
+  // Both terms find unique issues. Keep their coverage and full PDF-bearing
+  // content, but omit unused post meta and follow pagination beyond 100 hits.
+  const options = { perPage: 100, search, embed: "wp:featuredmedia", fields: postResponseFields.split(",").filter(field => field !== "meta").join(",") };
+  const first = await getCmsPosts(options);
+  const rest = await Promise.allSettled(Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, index) => getCmsPosts({ ...options, page: index + 2 })));
+  return [...first.posts, ...rest.flatMap(result => {
+    if (result.status === "fulfilled") return result.value.posts;
+    logWordPressError("Magazine search page failed", result.reason);
+    return [];
+  })];
 }
 
 function parseDFlipIssues(content: string): MagazineIssue[] {

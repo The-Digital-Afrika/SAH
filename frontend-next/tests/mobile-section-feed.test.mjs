@@ -16,7 +16,7 @@ vm.runInNewContext(compiled.outputText, { exports, require(name) {
   if (name === '@/lib/wordpress') return { getMagazinePosts: async () => [{ slug: 'current' }], getPostTitle: post => post.title };
   if (name === '@/lib/article-path') return { getArticlePath: post => '/education/' + post.id };
   if (name === './FeaturedStoryCard') return { default: ({ post }) => jsx.jsx('article', { 'data-lead': post.id }) };
-  if (name === './LatestMagazine') return { default: () => jsx.jsx('section', { 'data-magazine': true }) };
+  if (name === './MagazineFeedFeature') return { default: () => jsx.jsx('section', { 'data-magazine': true }) };
   if (name === './NewsletterForm') return { default: () => jsx.jsx('form', { 'data-community': true }) };
   if (name === './ArticleCard') return { default: ({ post }) => jsx.jsx('article', { 'data-post': post.id, children: post.title }) };
   if (name === './AdBanner') return { default: () => jsx.jsx('aside', { 'data-ad': true }) };

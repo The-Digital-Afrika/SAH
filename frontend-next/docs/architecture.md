@@ -173,9 +173,9 @@ Purpose:
 - Proxies magazine PDFs from allowed hosts only.
 - Allows only the configured Home & School WordPress media origin and upload path (production CMS or staging WordPress).
 - Rejects non-PDF URLs and untrusted hosts.
-- Streams PDF range responses without caching or following redirects.
+- Streams PDF range responses without shared-server caching or following redirects. Anonymous public responses allow private browser storage with mandatory validation; credential-bearing requests and upstream `no-store` responses remain `private, no-store`.
 
-This exists so the DFlip viewer can load remote WordPress-hosted PDF files through the Next.js app.
+The current viewer is the browser's native PDF reader, not PDF.js or DFlip. The proxy preserves partial-content headers and validators, forwards client cancellation, requests identity encoding and never buffers the document. It accepts bounded single byte ranges, preserves 416/304 responses and refuses invalid partial responses or HTML masquerading as a PDF. Native browser implementations control progressive page rendering and page memory use. Reader links disable route prefetch; embedded readers are lazy-loaded. Original PDF files are unchanged.
 
 ## Data Layer
 

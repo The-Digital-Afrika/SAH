@@ -1,21 +1,20 @@
 import Link from "next/link";
-import { Fragment } from "react";
+import { Fragment, Suspense } from "react";
 import { getArticlePath } from "@/lib/article-path";
-import { getMagazinePosts, getPostTitle, type WPPost } from "@/lib/wordpress";
+import { getPostTitle, type WPPost } from "@/lib/wordpress";
 import AdBanner from "./AdBanner";
 import ArticleCard from "./ArticleCard";
 import FeaturedStoryCard from "./FeaturedStoryCard";
-import LatestMagazine from "./LatestMagazine";
+import MagazineFeedFeature from "./MagazineFeedFeature";
 import NewsletterForm from "./NewsletterForm";
 
-export default async function MobileSectionFeed({ posts, title, idPrefix, page, totalPages, href }: { posts: WPPost[]; title: string; idPrefix: string; page: number; totalPages: number; href: string }) {
-  const magazines = await getMagazinePosts();
+export default function MobileSectionFeed({ posts, title, idPrefix, page, totalPages, href }: { posts: WPPost[]; title: string; idPrefix: string; page: number; totalPages: number; href: string }) {
   const pairs = Array.from({ length: Math.ceil(Math.min(10, Math.max(0, posts.length - 1)) / 2) }, (_, index) => posts.slice(1 + index * 2, 3 + index * 2));
   const ad = (key: string) => <AdBanner placement="home-middle" idSuffix={`${idPrefix}-mobile-${key}`} wrapClassName="mobile-section-ad" fallback />;
   return (
     <div className="mobile-section-feed" aria-label={`${title} articles`}>
       {posts[0] && <FeaturedStoryCard post={posts[0]} />}
-      <LatestMagazine issue={magazines[0]} />
+      <Suspense fallback={null}><MagazineFeedFeature /></Suspense>
       {ad("after-magazine")}
       {pairs.map((pair, index) => (
         <Fragment key={pair[0].id}>

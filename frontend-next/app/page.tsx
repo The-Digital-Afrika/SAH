@@ -174,7 +174,7 @@ function HomeMagazineFeature({ issue }: { issue?: MagazineIssue }) {
         <p>Read your favourite magazine in a convenient PDF form.</p>
       </div>
       {cover ? (
-        <Link className={magazineStyles.cover} href={href} target={target} rel={target ? "noopener noreferrer" : undefined}>
+        <Link className={magazineStyles.cover} href={href} prefetch={false} target={target} rel={target ? "noopener noreferrer" : undefined}>
           <Image src={cover.src} alt={cover.alt} width={cover.width} height={cover.height}
             sizes="(max-width: 1100px) calc(100vw - 32px), 300px" />
         </Link>
