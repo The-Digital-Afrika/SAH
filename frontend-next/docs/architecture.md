@@ -464,15 +464,13 @@ Current behavior:
 - `SignupPopup` appears after a delay unless the visitor has signed up or has already seen it on the current path during the session.
 - Partner detail contact forms use `mailto:` when a partner email exists.
 
-There is no backend newsletter submission endpoint in the current app.
-
-To connect a real mailing list later, add a server route such as:
+Newsletter signup uses the server-only direct Mail Blaze integration:
 
 ```text
 app/api/newsletter/route.ts
 ```
 
-Then update `NewsletterForm` and `SignupPopup` to submit to that endpoint.
+`NewsletterForm`, `SignupPopup` and the explicit comment opt-in share this route. The server posts only to the single-subscriber create endpoint using private environment configuration, with validation, honeypot protection, process-local rate limits, bounded bodies and a request deadline. No CMS form or plugin is involved. Existing/blacklisted conflicts are acknowledged neutrally without modifying any records; no confirmation email is promised. Staging signup remains disabled. See `docs/newsletter-mailblaze.md` for configuration, proxy trust and deployment limitations.
 
 ## SEO
 
