@@ -237,7 +237,6 @@ The app reads from these WordPress REST areas:
 /wp/v2/tags
 /wp/v2/users
 /wp/v2/pages
-/wp/v2/newspack_ad_codes
 ```
 
 Most WordPress requests include `_embed=1` where embedded author, featured media, categories, and tags are needed.
@@ -417,7 +416,7 @@ Ads flow through:
 Page -> AdBanner/AdSlot -> getAdByPlacement -> GoogleAdUnit
 ```
 
-The data layer defines ad placements and fallback Google slot configuration. WordPress/Newspack ad code records can override fallback HTML when a matching placement is resolved.
+The data layer defines the GAM placement catalog locally. `getAds()` returns that catalog and `getAdByPlacement()` resolves it directly, without WordPress requests or cache reads. Ad resolution is independent of publishing, revalidation, CMS authentication and Newspack plugin availability. GAM serves the creatives; Newspack-style unit names are retained as existing GAM identifiers, not API dependencies. Staging disabled/demo/real modes remain controlled by the existing public environment flags in `GoogleAdUnit`. House ads and placement wrappers remain unchanged. Site takeovers continue to use `SITE_TAKEOVER_CONFIG` and GAM creative events; obsolete WordPress HTML/takeover overrides are no longer loaded.
 
 Supported placement names include:
 

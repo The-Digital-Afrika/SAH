@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { prepareWordPressCacheValue, resolveWordPressCacheValue } from "@/lib/wordpress-payload";
-import { parseTakeoverConfig, type TakeoverConfig } from "@/lib/takeover";
+import type { TakeoverConfig } from "@/lib/takeover";
 
 const WORDPRESS_ORIGIN = (
   process.env.NEXT_PUBLIC_WP_API_URL ||
@@ -168,15 +168,6 @@ export type SiteAd = {
     sizes: Array<[number, number]>;
     responsiveHomeLeaderboard?: boolean;
   };
-};
-
-type WPAdCode = {
-  id: number;
-  slug: string;
-  title: { rendered: string };
-  content?: { rendered: string };
-  meta?: Record<string, unknown>;
-  acf?: Record<string, unknown>;
 };
 
 type GetPostsOptions = {
@@ -561,7 +552,9 @@ const categoryAliases: Record<string, string> = {
   "cooking-bonding": "cooking-and-bonding",
 };
 
-const fallbackAds: Record<AdPlacement, SiteAd> = {
+// GAM owns delivery. These definitions are independent of WordPress caches,
+// publishing/revalidation and the availability of Newspack plugins.
+const configuredAds: Record<AdPlacement, SiteAd> = {
   "home-top": {
     id: "ad-home-above-menu",
     placement: "home-top",
@@ -1119,40 +1112,11 @@ export async function getMagazineBySlug(slug: string) {
 }
 
 export async function getAds() {
-  if (process.env.NEXT_PUBLIC_STAGING === "true") return Object.values(fallbackAds);
-  const ads = { ...fallbackAds };
-
-  try {
-    const wpAds = await wpFetch<WPAdCode[]>("/wp/v2/newspack_ad_codes", {
-      per_page: 100,
-    });
-
-    wpAds.forEach((wpAd) => {
-      const placement = resolveAdPlacement(wpAd);
-
-      if (!placement) return;
-
-      const fallback = ads[placement];
-
-      ads[placement] = {
-        ...fallback,
-        id: `wp-ad-${wpAd.id}`,
-        html: sanitizeAdHtml(wpAd.content?.rendered ?? ""),
-        takeover: parseTakeoverConfig(wpAd.acf?.takeover ?? wpAd.meta?.takeover),
-      };
-    });
-  } catch (error) {
-    logWordPressError("getAds failed", error);
-    return Object.values(ads);
-  }
-
-  return Object.values(ads);
+  return Object.values(configuredAds);
 }
 
 export async function getAdByPlacement(placement: AdPlacement) {
-  const ads = await getAds();
-
-  return ads.find((ad) => ad.placement === placement) ?? fallbackAds[placement];
+  return configuredAds[placement];
 }
 
 export function decodeHtml(value = "") {
@@ -1776,24 +1740,4 @@ function extractIssueNumber(value: string) {
 
 function normalizeText(value: string) {
   return stripHtml(value).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-function resolveAdPlacement(ad: WPAdCode): AdPlacement | null {
-  const haystack = normalizeText(`${ad.slug} ${ad.title.rendered} ${ad.content?.rendered ?? ""}`);
-  const direct = Object.keys(fallbackAds).find((placement) => haystack.includes(placement.replace("-", " ")));
-
-  if (direct) return direct as AdPlacement;
-
-  const dataUnit = Object.values(fallbackAds).find((fallback) => haystack.includes(normalizeText(fallback.dataUnit)));
-
-  return dataUnit?.placement ?? null;
-}
-
-function sanitizeAdHtml(html: string) {
-  if (!html || /<script/i.test(html)) return undefined;
-
-  return html
-    .replace(/\son\w+="[^"]*"/gi, "")
-    .replace(/\son\w+='[^']*'/gi, "")
-    .trim();
 }

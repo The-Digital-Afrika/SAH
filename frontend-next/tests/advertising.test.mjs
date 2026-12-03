@@ -20,6 +20,74 @@ const leaderboard = [[970, 250], [728, 90], [320, 100], [320, 50]];
 const sidebar = [[300, 250], [300, 600]];
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
+function adCatalog(env) {
+  const requests = [];
+  const cacheReads = [];
+  const api = load('lib/wordpress.ts', name => {
+    if (name === 'next/cache') return { unstable_cache: fn => (...args) => { cacheReads.push(args); return fn(...args); } };
+    if (name === '@/lib/wordpress-payload') return {};
+    throw new Error(`Unexpected dependency: ${name}`);
+  }, {
+    URL, AbortSignal, process: { env },
+    fetch: async url => { requests.push(url); throw new Error('CMS offline'); },
+  });
+  return { ...api, requests, cacheReads };
+}
+
+test('all GAM placements resolve repeatedly without WordPress requests or cache reads in every environment', async () => {
+  const placements = ['home-top', 'home-middle', 'home-bottom', 'article-top', 'article-inline', 'article-sidebar', 'category-top', 'magazine-top', 'directory-top', 'subscribe-bottom'];
+  for (const env of [
+    { NODE_ENV: 'production' },
+    { NODE_ENV: 'development' },
+    { NODE_ENV: 'production', NEXT_PUBLIC_STAGING: 'true' },
+    { NODE_ENV: 'production', NEXT_PUBLIC_STAGING: 'true', NEXT_PUBLIC_ENABLE_TEST_ADS: 'true' },
+    { NODE_ENV: 'production', NEXT_PUBLIC_STAGING: 'true', NEXT_PUBLIC_ENABLE_REAL_ADS: 'true' },
+  ]) {
+    const api = adCatalog(env);
+    const ads = await api.getAds();
+    assert.deepEqual(plain(ads.map(ad => ad.placement)), placements);
+    for (let pass = 0; pass < 3; pass++) {
+      for (const placement of placements) {
+        const ad = await api.getAdByPlacement(placement);
+        assert.deepEqual(plain(ad), plain(ads.find(item => item.placement === placement)));
+        assert.equal(ad.html, undefined);
+        assert.equal(ad.google.networkCode, '23298734611');
+        const sidebarAd = placement === 'article-sidebar' || placement === 'directory-top';
+        assert.equal(ad.google.adUnitCode, placement === 'directory-top' ? 'newspack-sidebar-2-684ff96b922df' : sidebarAd ? 'newspack-sidebar-1-684ff96a6f547' : 'sahomeschooling_home_leaderboard');
+        assert.deepEqual(plain(ad.google.sizes), sidebarAd ? sidebar : leaderboard);
+        assert.equal(Boolean(ad.google.responsiveHomeLeaderboard), placement === 'home-top' || placement === 'home-middle');
+      }
+    }
+    assert.deepEqual(api.requests, []);
+    assert.deepEqual(api.cacheReads, []);
+  }
+  const custom = adCatalog({ NEXT_PUBLIC_GOOGLE_AD_NETWORK_CODE: 'custom-network' });
+  assert.ok((await custom.getAds()).every(ad => ad.google.networkCode === 'custom-network'));
+});
+
+test('GAM rendering retains disabled, demo and real staging modes', async () => {
+  const ad = await adCatalog({}).getAdByPlacement('home-top');
+  function render(env, sourceAd = ad) {
+    const jsx = { jsx: (type, props) => ({ type, props }) };
+    const component = load('components/GoogleAdUnit.tsx', name => {
+      if (name === 'react/jsx-runtime') return jsx;
+      return {};
+    }, { process: { env } });
+    return component.default({ ad: sourceAd, sizeClass: sourceAd.sizeClass });
+  }
+  assert.equal(render({ NEXT_PUBLIC_STAGING: 'true' }), null);
+  const demo = render({ NEXT_PUBLIC_STAGING: 'true', NEXT_PUBLIC_ENABLE_TEST_ADS: 'true' });
+  assert.equal(demo.props.ad.google.networkCode, '6355419');
+  assert.equal(demo.props.ad.google.adUnitCode, '/6355419/Travel/Asia');
+  assert.deepEqual(plain(demo.props.ad.google.sizes), [[728, 90], [320, 50]]);
+  const sideAd = await adCatalog({}).getAdByPlacement('article-sidebar');
+  const sideDemo = render({ NEXT_PUBLIC_STAGING: 'true', NEXT_PUBLIC_ENABLE_TEST_ADS: 'true' }, sideAd);
+  assert.equal(sideDemo.props.ad.google.adUnitCode, '/6355419/Travel/Europe/France/Paris');
+  assert.deepEqual(plain(sideDemo.props.ad.google.sizes), sidebar);
+  assert.equal(render({ NEXT_PUBLIC_STAGING: 'true', NEXT_PUBLIC_ENABLE_REAL_ADS: 'true' }).props.ad, ad);
+  assert.equal(render({ NEXT_PUBLIC_STAGING: 'false' }).props.ad, ad);
+});
+
 test("all requests and mapping entries fit usable container and viewport widths", () => {
   for (const sizes of [leaderboard, sidebar]) {
     for (const width of [0, 250, 284, 299, 300, 319, 320, 727, 728, 969, 970, 1440]) {
