@@ -24,7 +24,9 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   images: {
-    unoptimized: process.env.NEXT_PUBLIC_STAGING === "true",
+    // The VPS resolves the public host to loopback. Deliver images directly
+    // without relaxing the optimizer's private-IP/SSRF protections.
+    unoptimized: true,
     minimumCacheTTL: 3600,
     remotePatterns: [
       { protocol: "https", hostname: new URL(wordpress.mediaBaseUrl).hostname,

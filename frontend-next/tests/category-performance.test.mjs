@@ -158,11 +158,15 @@ test('pagination sanitizes malformed values without discarding valid query pages
   assert.equal(pageNumber('2'), 2); assert.equal(pageNumber(['3', '4']), 3);
 });
 
-test('responsive production images are optimized while staging retains direct image delivery', () => {
+test('production and staging deliver images directly without allowing private-IP optimization', () => {
   const configSource = readFileSync(new URL('../next.config.ts', import.meta.url), 'utf8');
   for (const staging of ['false', 'true']) {
     const config = compile(configSource, name => name.endsWith("wordpress-config.mjs") ? { getWordPressConfig } : require(name), { __dirname: new URL('..', import.meta.url).pathname, process: { env: { NEXT_PUBLIC_STAGING: staging } } }).default;
-    assert.equal(config.images.unoptimized, staging === 'true');
+    assert.equal(config.images.unoptimized, true);
+    assert.notEqual(config.images.dangerouslyAllowLocalIP, true);
+    const { props } = require('next/image').getImageProps({ src: 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/fixture.jpg', alt: 'Fixture', width: 1200, height: 800, sizes: '100vw', unoptimized: config.images.unoptimized });
+    assert.equal(props.src, 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/fixture.jpg');
+    assert.equal(props.srcSet, undefined);
     assert.ok(config.images.remotePatterns.every(pattern => !pattern.hostname.includes('sahomeschooling.com')));
   }
 });

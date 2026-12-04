@@ -26,16 +26,12 @@ try {
   const upstream = await fetch(image, { redirect: 'error', signal: AbortSignal.timeout(20000) });
   assert.equal(upstream.status, 200, 'Sample public image must be accessible without authentication');
   const originalBytes = (await upstream.arrayBuffer()).byteLength;
-  const imagePath = origin + '/_next/image?' + new URLSearchParams({ url: image, w: '384', q: '75' });
-  const optimized = await fetch(imagePath, { headers: { accept: 'image/webp' }, signal: AbortSignal.timeout(30000) });
-  assert.equal(optimized.status, 200);
-  assert.match(optimized.headers.get('content-type'), /^image\//);
-  const optimizedBytes = (await optimized.arrayBuffer()).byteLength;
-  console.log(JSON.stringify({ sampleImage: image, originalBytes, optimized384pxBytes: optimizedBytes, contentType: optimized.headers.get('content-type') }));
-  const warm = await fetch(imagePath, { headers: { accept: 'image/webp' } });
-  assert.equal(warm.status, 200);
-  await warm.arrayBuffer();
-  console.log('Image optimizer warm cache:', warm.headers.get('x-nextjs-cache'));
+  assert.match(upstream.headers.get('content-type'), /^image\//);
+  const distDir = process.env.NEXT_BUILD_DIR || '.next';
+  const { config } = JSON.parse(await readFile(new URL(`../${distDir}/required-server-files.json`, import.meta.url), 'utf8'));
+  assert.equal(config.images.unoptimized, true, 'Rebuild with direct image delivery enabled');
+  assert.notEqual(config.images.dangerouslyAllowLocalIP, true);
+  console.log(JSON.stringify({ sampleImage: image, directImageBytes: originalBytes, contentType: upstream.headers.get('content-type'), delivery: 'direct' }));
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
