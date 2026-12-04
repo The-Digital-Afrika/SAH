@@ -1,3 +1,5 @@
+import { getWordPressConfig } from "./lib/wordpress-config.mjs";
+const wordpress = getWordPressConfig(process.env);
 import path from "path";
 import type { NextConfig } from "next";
 
@@ -25,20 +27,8 @@ const nextConfig: NextConfig = {
     unoptimized: process.env.NEXT_PUBLIC_STAGING === "true",
     minimumCacheTTL: 3600,
     remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "homeandschool.co.za",
-        pathname: "/wordpress/wp-content/uploads/**",
-      },
-      {
-        protocol: "https",
-        hostname: "staging.homeandschool.co.za",
-        pathname: "/wordpress/wp-content/uploads/**",
-      },
-      {
-        protocol: "https",
-        hostname: "cms.homeandschool.co.za",
-      },
+      { protocol: "https", hostname: new URL(wordpress.mediaBaseUrl).hostname,
+        pathname: new URL(wordpress.mediaBaseUrl).pathname + "**", search: "" },
       {
         protocol: "https",
         hostname: "secure.gravatar.com",

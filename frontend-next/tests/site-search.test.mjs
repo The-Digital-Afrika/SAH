@@ -1,3 +1,5 @@
+import { normalizeWordPressUrls } from "../lib/wordpress-media.mjs";
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -7,6 +9,8 @@ import ts from 'typescript';
 let networkCalls = 0;
 const cache = new Map();
 function load(name) {
+  if (name.endsWith("wordpress-media.mjs")) return { normalizeWordPressUrls };
+    if (name.endsWith("wordpress-config.mjs")) return { getWordPressConfig };
   if (name === 'react') return { cache: fn => fn };
   if (cache.has(name)) return cache.get(name);
   if (name === 'next/cache') return { unstable_cache: fn => fn };

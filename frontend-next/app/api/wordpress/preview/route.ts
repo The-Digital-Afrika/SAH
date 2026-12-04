@@ -1,3 +1,4 @@
+import { getWordPressConfig } from "@/lib/wordpress-config.mjs";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { draftMode } from "next/headers";
@@ -57,7 +58,7 @@ export async function GET(request: NextRequest) {
     .update(`preview:${postId}:${expires}`)
     .digest("hex");
 
-  const destination = new URL(`/preview/${id}`, process.env.NEXT_PUBLIC_SITE_URL || "https://homeandschool.co.za");
+  const destination = new URL(`/preview/${id}`, getWordPressConfig(process.env).siteUrl);
   destination.searchParams.set("expires", expires);
   destination.searchParams.set("token", previewToken);
 

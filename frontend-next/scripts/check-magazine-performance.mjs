@@ -1,8 +1,9 @@
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import next from 'next';
 
-const api = new URL(process.env.NEXT_PUBLIC_WP_API_URL || 'https://cms.homeandschool.co.za/wp-json');
+const api = new URL(getWordPressConfig(process.env).wordpressApiUrl);
 const pdf = process.env.MAGAZINE_PERF_PDF_URL || `${api.origin}${api.pathname.replace(/\/wp-json\/?$/, '')}/wp-content/uploads/2026/11/compressed-SA-Homeschooling-Magazine-October-2026.pdf`;
 const app = next({ dev: false, hostname: '127.0.0.1', port: 0 });
 let server;

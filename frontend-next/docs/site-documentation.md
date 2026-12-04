@@ -112,7 +112,7 @@ NEXT_PUBLIC_WP_API_URL
 Example:
 
 ```text
-NEXT_PUBLIC_WP_API_URL=https://cms.homeandschool.co.za/wp-json
+NEXT_PUBLIC_WP_API_URL=https://homeandschool.co.za/wordpress/wp-json
 ```
 
 ## Caching And Revalidation
@@ -158,7 +158,7 @@ For Hostinger, the site can still run without Vercel, but a WordPress webhook or
 Create these variables on the live server:
 
 ```text
-NEXT_PUBLIC_WP_API_URL=https://cms.homeandschool.co.za/wp-json
+NEXT_PUBLIC_WP_API_URL=https://homeandschool.co.za/wordpress/wp-json
 NEXT_PUBLIC_SITE_URL=https://homeandschool.co.za
 NEXT_PUBLIC_GOOGLE_AD_NETWORK_CODE=23298734611
 WORDPRESS_WEBHOOK_SECRET=choose-a-secure-secret

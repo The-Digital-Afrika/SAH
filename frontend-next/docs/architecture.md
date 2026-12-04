@@ -226,7 +226,7 @@ NEXT_PUBLIC_WP_API_URL
 Default:
 
 ```text
-https://cms.homeandschool.co.za/wp-json
+https://homeandschool.co.za/wordpress/wp-json
 ```
 
 The app reads from these WordPress REST areas:
@@ -497,7 +497,7 @@ Metadata includes titles, descriptions, canonical paths, Open Graph basics, and 
 `next.config.ts` allows remote images from:
 
 ```text
-cms.homeandschool.co.za
+homeandschool.co.za/wordpress/wp-content/uploads/
 staging.homeandschool.co.za/wordpress/wp-content/uploads/
 secure.gravatar.com
 ```
@@ -568,7 +568,7 @@ Do not deploy root-level migration JSON files unless the hosting process explici
 ## Required Configuration
 
 ```text
-NEXT_PUBLIC_WP_API_URL=https://cms.homeandschool.co.za/wp-json
+NEXT_PUBLIC_WP_API_URL=https://homeandschool.co.za/wordpress/wp-json
 NEXT_PUBLIC_SITE_URL=https://homeandschool.co.za
 NEXT_PUBLIC_GOOGLE_AD_NETWORK_CODE=23298734611
 WORDPRESS_WEBHOOK_SECRET=choose-a-secure-secret

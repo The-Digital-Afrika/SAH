@@ -1,3 +1,4 @@
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -20,7 +21,7 @@ try {
   const posts = JSON.parse(await readFile(new URL('../data/search-posts.json', import.meta.url), 'utf8'));
   const media = posts[0]._embedded['wp:featuredmedia'][0];
   const exportedImage = new URL(media.media_details?.sizes?.large?.source_url || media.source_url);
-  const api = new URL(process.env.NEXT_PUBLIC_WP_API_URL || 'https://cms.homeandschool.co.za/wp-json');
+  const api = new URL(getWordPressConfig(process.env).wordpressApiUrl);
   const image = api.origin + api.pathname.replace(/\/wp-json\/?$/, '') + exportedImage.pathname.slice(exportedImage.pathname.indexOf('/wp-content/'));
   const upstream = await fetch(image, { redirect: 'error', signal: AbortSignal.timeout(20000) });
   assert.equal(upstream.status, 200, 'Sample public image must be accessible without authentication');

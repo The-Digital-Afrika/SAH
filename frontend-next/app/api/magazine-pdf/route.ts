@@ -1,27 +1,11 @@
 
 import { NextRequest, NextResponse } from "next/server";
 
-const isStaging = process.env.NEXT_PUBLIC_STAGING === "true";
-
-const wordpressApi = new URL(
-  process.env.NEXT_PUBLIC_WP_API_URL ||
-    (isStaging
-      ? "https://staging.homeandschool.co.za/wordpress/wp-json"
-      : "https://cms.homeandschool.co.za/wp-json")
-);
-
-const mediaPath =
-  wordpressApi.pathname.replace(/\/wp-json\/?$/, "") +
-  "/wp-content/uploads/";
-
-// The flag chooses a default, but an explicit API URL selects the CMS.
-// Trust only current Home & School hosts; the exact origin and media path
-// checks below restrict each deployment to that one configured CMS.
-const currentHosts = new Set([
-  "homeandschool.co.za",
-  "cms.homeandschool.co.za",
-  "staging.homeandschool.co.za",
-]);
+import { getWordPressConfig } from "@/lib/wordpress-config.mjs";
+const config = getWordPressConfig(process.env);
+const wordpressApi = new URL(config.wordpressApiUrl);
+const mediaPath = new URL(config.mediaBaseUrl).pathname;
+const currentHosts = new Set([wordpressApi.hostname]);
 
 const pdfFilename =
   /^[0-9]{4}\/[0-9]{2}\/[a-zA-Z0-9_.-]+\.pdf$/i;

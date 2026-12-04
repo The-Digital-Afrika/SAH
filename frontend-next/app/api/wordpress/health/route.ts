@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
-const configuredApi = process.env.NEXT_PUBLIC_WP_API_URL ?? "https://cms.homeandschool.co.za/wp-json";
+import { getWordPressConfig } from "@/lib/wordpress-config.mjs";
+const { wordpressApiUrl: configuredApi } = getWordPressConfig(process.env);
 
 export async function GET() {
   const startedAt = Date.now();
@@ -10,6 +11,7 @@ export async function GET() {
   try {
     const response = await fetch(url, {
       cache: "no-store",
+      redirect: "error",
       headers: {
         accept: "application/json",
         "user-agent": "SA Home&School frontend health check (+https://homeandschool.co.za)",

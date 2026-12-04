@@ -1,3 +1,5 @@
+import { normalizeWordPressUrls } from "../lib/wordpress-media.mjs";
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -13,6 +15,8 @@ function route(file, { env = {}, fetch = () => { throw new Error('Network must n
   const source = readFileSync(new URL('../' + file, import.meta.url), 'utf8');
   const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
   vm.runInNewContext(outputText, { exports, URL, Headers, fetch, process: { env }, require(name) {
+      if (name.endsWith("wordpress-media.mjs")) return { normalizeWordPressUrls };
+    if (name.endsWith("wordpress-config.mjs")) return { getWordPressConfig };
     assert.equal(name, 'next/server');
     return { NextResponse };
   } });
@@ -36,7 +40,7 @@ test('PDF handler refuses both retired domains without contacting them', async (
 });
 
 test('production PDF uses current CMS and preserves streaming range responses', async () => {
-  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  const url = 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
   const api = route(pdfRoute, { fetch: async (source, options) => {
     assert.equal(source, url);
     assert.equal(options.redirect, 'error');
@@ -89,8 +93,7 @@ test('PDF handler honors the configured current CMS path and rejects unsafe URLs
     'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/%2e%2e/issue.pdf',
   ]) assert.equal((await production.GET(request(url))).status, 400);
   assert.equal((await api.GET(request(productionUrl))).status, 400);
-  const retiredConfig = route(pdfRoute, { env: { NEXT_PUBLIC_WP_API_URL: 'https://sahomeschooling.com/wp-json' } });
-  assert.equal((await retiredConfig.GET(request('https://sahomeschooling.com/wp-content/uploads/2026/11/issue.pdf'))).status, 400);
+  assert.throws(() => route(pdfRoute, { env: { NEXT_PUBLIC_WP_API_URL: 'https://sahomeschooling.com/wp-json' } }), /WordPress API/);
   for (const url of [
     'http://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf',
     'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf?redirect=1',
@@ -102,8 +105,8 @@ test('PDF handler honors the configured current CMS path and rejects unsafe URLs
 test('image configuration does not trust the retired website', () => {
   const config = readFileSync(new URL('../next.config.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(config, /hostname:\s*"(?:www\.)?sahomeschooling\.com"/);
-  assert.match(config, /cms\.homeandschool\.co\.za/);
-  assert.match(config, /staging\.homeandschool\.co\.za/);
+  assert.doesNotMatch(config, /hostname:\s*"(?:staging-)?cms\.homeandschool\.co\.za"/);
+  assert.match(config, /wordpress.mediaBaseUrl/);
 });
 
 test('Ad Manager site targeting retains both compatibility values pending campaign review', () => {
@@ -129,7 +132,7 @@ test('historical media is migrated and the exact local copies remain self-contai
 });
 
 test('PDF streams the first bytes before the upstream document finishes and propagates cancellation', async () => {
-  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  const url = 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
   let canceled = false;
   const controller = new AbortController();
   const stream = new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('%PDF-')); }, cancel() { canceled = true; } });
@@ -151,7 +154,7 @@ test('PDF streams the first bytes before the upstream document finishes and prop
 });
 
 test('PDF browser revalidation preserves validators and If-Range without shared caching', async () => {
-  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  const url = 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
   const input = request(url);
   input.headers.set('if-none-match', '"issue-v1"');
   const api = route(pdfRoute, { fetch: async (_, options) => {
@@ -176,14 +179,14 @@ test('PDF browser revalidation preserves validators and If-Range without shared 
 });
 
 test('invalid PDF ranges are rejected before any upstream request', async () => {
-  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  const url = 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
   for (const range of ['bytes=4-0', 'bytes=-0', 'bytes=-', 'items=0-4', 'bytes=0-4,8-9', 'bytes=9007199254740992-']) {
     assert.equal((await route(pdfRoute).GET(request(url, range))).status, 416);
   }
 });
 
 test('PDF proxy preserves upstream 416 and handles missing, forbidden and unreachable files', async () => {
-  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  const url = 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
   for (const status of [401, 403, 404, 416, 500]) {
     const r = await route(pdfRoute, { fetch: async () => new Response('failure', { status, headers: { 'content-range': 'bytes */100' } }) }).GET(request(url, 'bytes=100-'));
     assert.equal(r.status, status);
@@ -195,7 +198,7 @@ test('PDF proxy preserves upstream 416 and handles missing, forbidden and unreac
 });
 
 test('PDF proxy refuses HTML, compressed range bodies and malformed partial responses', async () => {
-  const url = 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/issue.pdf';
+  const url = 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/issue.pdf';
   for (const headers of [
     { 'content-type': 'text/html', 'content-range': 'bytes 0-4/100' },
     { 'content-type': 'application/pdf', 'content-encoding': 'gzip', 'content-range': 'bytes 0-4/100' },

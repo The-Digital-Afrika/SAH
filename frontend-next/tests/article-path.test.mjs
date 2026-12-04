@@ -42,10 +42,10 @@ test('every cached article receives a category URL without changing its slug', (
 test('legacy article URLs and incorrect category URLs redirect to the canonical category', async () => {
   const articleSource = readFileSync(new URL('../components/ArticlePage.tsx', import.meta.url), 'utf8');
   const articleCode = ts.transpileModule(articleSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } });
-  const module = { exports: {} };
+  const routeModule = { exports: {} };
   const article = post('newspack-featured');
   vm.runInNewContext(articleCode.outputText, {
-    exports: module.exports,
+    exports: routeModule.exports,
     require: name => {
       if (name === '@/lib/article-path') return { getArticlePath };
       if (name === '@/lib/wordpress') return { getPostBySlug: async () => article };
@@ -54,6 +54,6 @@ test('legacy article URLs and incorrect category URLs redirect to the canonical 
     },
   });
   for (const params of [{ slug: article.slug }, { slug: article.slug, section: 'parenting' }]) {
-    await assert.rejects(module.exports.default({ params: Promise.resolve(params) }), /redirect:\/education\/example-story/);
+    await assert.rejects(routeModule.exports.default({ params: Promise.resolve(params) }), /redirect:\/education\/example-story/);
   }
 });

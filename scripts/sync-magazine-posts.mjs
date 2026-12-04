@@ -1,6 +1,7 @@
+import { getWordPressConfig } from "../frontend-next/lib/wordpress-config.mjs";
 import { writeFile } from 'node:fs/promises';
 
-const wordpressApi = process.env.NEXT_PUBLIC_WP_API_URL || 'https://cms.homeandschool.co.za/wp-json';
+const wordpressApi = getWordPressConfig(process.env).wordpressApiUrl;
 const api = new URL(wordpressApi.replace(/\/$/, '') + '/wp/v2/posts');
 api.searchParams.set('per_page', '100');
 api.searchParams.set('search', 'out now');

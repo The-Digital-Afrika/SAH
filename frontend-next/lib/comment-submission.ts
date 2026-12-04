@@ -1,6 +1,8 @@
+import { getWordPressConfig } from "./wordpress-config.mjs";
 type Dependencies = { fetchImpl?: typeof fetch; wordpressOrigin?: string; siteOrigin?: string };
 
-export async function submitComment(request: Request, { fetchImpl = fetch, wordpressOrigin = "https://cms.homeandschool.co.za", siteOrigin }: Dependencies = {}) {
+export async function submitComment(request: Request, { fetchImpl = fetch, wordpressOrigin = getWordPressConfig(process.env).wordpressBaseUrl, siteOrigin }: Dependencies = {}) {
+  if (wordpressOrigin !== getWordPressConfig(process.env).wordpressBaseUrl) return Response.json({ error: "Comment service is not configured for this environment." }, { status: 503 });
   const origin = request.headers.get("origin");
   const allowedOrigins = new Set([new URL(request.url).origin, siteOrigin]);
   if (origin && !allowedOrigins.has(origin)) return Response.json({ error: "Please submit your comment from this website." }, { status: 403 });
@@ -24,11 +26,11 @@ export async function submitComment(request: Request, { fetchImpl = fetch, wordp
     catch { return Response.json({ error: "Please enter a valid website address, including https://." }, { status: 400 }); }
   }
   try {
-    const endpoint = new URL("/wp-comments-post.php", wordpressOrigin);
+    const endpoint = new URL(wordpressOrigin.replace(/\/$/, "") + "/wp-comments-post.php");
     const upstream = await fetchImpl(endpoint, {
       method: "POST", redirect: "manual", signal: AbortSignal.timeout(10000),
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ comment_post_ID: String(postId), comment_parent: "0", author: name.trim(), email: email.trim(), url: website, comment: comment.trim(), redirect_to: endpoint.origin + "/" }),
+      body: new URLSearchParams({ comment_post_ID: String(postId), comment_parent: "0", author: name.trim(), email: email.trim(), url: website, comment: comment.trim(), redirect_to: wordpressOrigin.replace(/\/$/, "") + "/" }),
     });
     // WordPress redirects only after accepting the comment; do not follow it or expose cookies.
     if ([302, 303].includes(upstream.status) && upstream.headers.has("location")) {

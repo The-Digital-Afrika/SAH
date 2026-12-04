@@ -10,7 +10,7 @@ const noNetwork = async () => { throw new Error('Invalid submissions must not co
 
 test('forwards native WordPress comment fields and returns only a confirmation', async () => {
   const response = await submitComment(request(), { fetchImpl: async (url, options) => {
-    assert.equal(String(url), 'https://cms.homeandschool.co.za/wp-comments-post.php');
+    assert.equal(String(url), 'https://homeandschool.co.za/wordpress/wp-comments-post.php');
     assert.equal(options.redirect, 'manual');
     const form = new URLSearchParams(options.body);
     assert.equal(form.get('comment_post_ID'), '123');
@@ -18,7 +18,7 @@ test('forwards native WordPress comment fields and returns only a confirmation',
     assert.equal(form.get('author'), values.name);
     assert.equal(form.get('comment'), values.comment);
     assert.equal(form.has('status'), false);
-    return new Response(null, { status: 302, headers: { location: 'https://cms.homeandschool.co.za/#comment-456', 'set-cookie': 'private=value' } });
+    return new Response(null, { status: 302, headers: { location: 'https://homeandschool.co.za/wordpress/#comment-456', 'set-cookie': 'private=value' } });
   } });
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { submitted: true });
@@ -34,7 +34,7 @@ test('accepts the configured public origin behind an internal reverse proxy', as
     method: 'POST', headers: { origin: 'https://homeandschool.co.za' }, body: JSON.stringify(values),
   });
   const response = await submitComment(proxied, { siteOrigin: 'https://homeandschool.co.za', fetchImpl: async () =>
-    new Response(null, { status: 302, headers: { location: 'https://cms.homeandschool.co.za/#comment-456' } }) });
+    new Response(null, { status: 302, headers: { location: 'https://homeandschool.co.za/wordpress/#comment-456' } }) });
   assert.equal(response.status, 200);
 });
 
@@ -45,7 +45,7 @@ test('rejects invalid fields, script URLs and honeypot submissions', async () =>
 });
 
 test('does not report success when WordPress redirects to a login page', async () => {
-  const result = await submitComment(request(), { fetchImpl: async () => new Response(null, { status: 302, headers: { location: 'https://cms.homeandschool.co.za/wp-login.php' } }) });
+  const result = await submitComment(request(), { fetchImpl: async () => new Response(null, { status: 302, headers: { location: 'https://homeandschool.co.za/wordpress/wp-login.php' } }) });
   assert.equal(result.status, 502);
 });
 

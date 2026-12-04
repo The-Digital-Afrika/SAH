@@ -1,6 +1,8 @@
 # Home & School hosting independence
 
-Production uses `NEXT_PUBLIC_WP_API_URL=https://cms.homeandschool.co.za/wp-json` and `NEXT_PUBLIC_SITE_URL=https://homeandschool.co.za`. Staging uses its own `NEXT_PUBLIC_WP_API_URL=https://staging.homeandschool.co.za/wordpress/wp-json`, its own public site URL and `NEXT_PUBLIC_STAGING=true`. Retain separate environment variables, build output and preview credentials for each deployment. No account or credential changes are required.
+See [the current CMS retirement audit](cms-retirement.md) for the 4 December 2026 implementation, verified media, exact archives and remaining HTTP 401 restriction. The earlier results below are historical and do not describe current build access or the removed page-1788 fallback.
+
+Production uses `NEXT_PUBLIC_WP_API_URL=https://homeandschool.co.za/wordpress/wp-json` and `NEXT_PUBLIC_SITE_URL=https://homeandschool.co.za`. Staging uses its own `NEXT_PUBLIC_WP_API_URL=https://staging.homeandschool.co.za/wordpress/wp-json`, its own public site URL and `NEXT_PUBLIC_STAGING=true`. Retain separate environment variables, build output and preview credentials for each deployment. No account or credential changes are required.
 
 `/ads.txt` serves its seller records locally. On 3 December 2026 the public Home & School and retiring website responses both contained only `google.com, pub-7390494468865717, DIRECT, f08c47fec0942fa0`. The CMS ads.txt request failed; it is no longer required. Add any future verified seller records to the local route.
 

@@ -1,3 +1,5 @@
+import { normalizeWordPressUrls } from "../lib/wordpress-media.mjs";
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,6 +33,8 @@ function harness({ code = source, posts = fixture, fetchOverride } = {}) {
     return Response.json([]);
   };
   const api = compile(code, name => {
+    if (name.endsWith("wordpress-media.mjs")) return { normalizeWordPressUrls };
+    if (name.endsWith("wordpress-config.mjs")) return { getWordPressConfig };
     if (name === 'react') return { cache: fn => {
       const token = {};
       return (...args) => {
@@ -157,7 +161,7 @@ test('pagination sanitizes malformed values without discarding valid query pages
 test('responsive production images are optimized while staging retains direct image delivery', () => {
   const configSource = readFileSync(new URL('../next.config.ts', import.meta.url), 'utf8');
   for (const staging of ['false', 'true']) {
-    const config = compile(configSource, require, { __dirname: new URL('..', import.meta.url).pathname, process: { env: { NEXT_PUBLIC_STAGING: staging } } }).default;
+    const config = compile(configSource, name => name.endsWith("wordpress-config.mjs") ? { getWordPressConfig } : require(name), { __dirname: new URL('..', import.meta.url).pathname, process: { env: { NEXT_PUBLIC_STAGING: staging } } }).default;
     assert.equal(config.images.unoptimized, staging === 'true');
     assert.ok(config.images.remotePatterns.every(pattern => !pattern.hostname.includes('sahomeschooling.com')));
   }
@@ -210,7 +214,7 @@ test('missing optional magazine page is cached, never falls back to a trashed ID
 });
 
 test('magazine searches retain both terms and all pages; publication invalidation reveals a new issue', async () => {
-  const rows = Array.from({ length: 101 }, (_, i) => ({ ...fixture[0], id: 8000 + i, slug: `magazine-volume-${i}`, date: '2026-11-01T10:00:00', title: { rendered: `Magazine volume ${i}` }, excerpt: { rendered: `Editorial description ${i}` }, content: { rendered: `<p><a href="https://cms.homeandschool.co.za/wp-content/uploads/2026/11/magazine-volume-${i}.pdf">Read magazine</a></p>` } }));
+  const rows = Array.from({ length: 101 }, (_, i) => ({ ...fixture[0], id: 8000 + i, slug: `magazine-volume-${i}`, date: '2026-11-01T10:00:00', title: { rendered: `Magazine volume ${i}` }, excerpt: { rendered: `Editorial description ${i}` }, content: { rendered: `<p><a href="https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/magazine-volume-${i}.pdf">Read magazine</a></p>` } }));
   const h = harness({ fetchOverride: async url => {
     if (!url.pathname.endsWith('/posts')) return Response.json([]);
     assert.equal(url.searchParams.get('status'), 'publish');
@@ -225,7 +229,7 @@ test('magazine searches retain both terms and all pages; publication invalidatio
   assert.equal(initial.filter(issue => issue.sourcePost).length, 101);
   assert.ok(h.requests.some(url => url.searchParams.get('search') === 'issue'));
   assert.ok(h.requests.some(url => url.searchParams.get('page') === '2'));
-  const published = { ...rows[0], id: 99999, slug: 'fresh-magazine', date: '2026-12-03T10:00:00', title: { rendered: 'Newly published magazine' }, content: { rendered: '<a href="https://cms.homeandschool.co.za/wp-content/uploads/2026/12/fresh-magazine.pdf">Read magazine</a>' } };
+  const published = { ...rows[0], id: 99999, slug: 'fresh-magazine', date: '2026-12-03T10:00:00', title: { rendered: 'Newly published magazine' }, content: { rendered: '<a href="https://homeandschool.co.za/wordpress/wp-content/uploads/2026/12/fresh-magazine.pdf">Read magazine</a>' } };
   rows.unshift(published);
   const invalidated = [], paths = [];
   const webhook = compile(readFileSync(new URL('../app/api/wordpress/deploy/route.ts', import.meta.url), 'utf8'), name => {
@@ -250,7 +254,7 @@ test('magazine searches retain both terms and all pages; publication invalidatio
   const fresh = await h.api.getMagazinePosts();
   assert.equal(fresh[0].sourcePost.id, 99999);
   assert.equal(fresh[0].date, published.date);
-  assert.equal(fresh[0].pdfUrl, 'https://cms.homeandschool.co.za/wp-content/uploads/2026/12/fresh-magazine.pdf');
+  assert.equal(fresh[0].pdfUrl, 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/12/fresh-magazine.pdf');
   for (const previous of initial) assert.ok(fresh.some(issue => issue.pdfUrl === previous.pdfUrl));
 });
 

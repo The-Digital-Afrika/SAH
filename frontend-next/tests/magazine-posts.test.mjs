@@ -1,3 +1,5 @@
+import { normalizeWordPressUrls } from "../lib/wordpress-media.mjs";
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -62,6 +64,8 @@ test('CMS pagination excludes saved issues, while the magazine reader preserves 
     return Response.json(posts, { headers: { 'x-wp-total': String(total), 'x-wp-totalpages': String(Math.ceil(total / size)) } });
   };
   const wp = loadModule('../lib/wordpress.ts', name => {
+    if (name.endsWith("wordpress-media.mjs")) return { normalizeWordPressUrls };
+    if (name.endsWith("wordpress-config.mjs")) return { getWordPressConfig };
     if (name === 'react') return { cache: fn => fn };
     if (name === 'next/cache') return { unstable_cache: fn => fn };
     if (name.includes('wp-fallback-posts.json')) return [];
@@ -81,7 +85,7 @@ test('CMS pagination excludes saved issues, while the magazine reader preserves 
   assert.equal(october, null);
   const issue = wp.getMagazineIssueForPost(legacy[0]);
   assert.match(issue.pdfUrl, /October-2026\.pdf$/);
-  assert.equal(issue.pdfUrl, 'https://cms.homeandschool.co.za/wp-content/uploads/2026/11/compressed-SA-Homeschooling-Magazine-October-2026.pdf');
+  assert.equal(issue.pdfUrl, 'https://homeandschool.co.za/wordpress/wp-content/uploads/2026/11/compressed-SA-Homeschooling-Magazine-October-2026.pdf');
   assert.equal(issue.slug, 'compressed-sa-homeschooling-magazine-october-2026');
   assert.equal(wp.getMagazineIssueForPost({ ...primary[0], content: { rendered: '<p>A normal article.</p>' } }), null);
 });

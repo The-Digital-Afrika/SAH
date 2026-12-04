@@ -1,3 +1,5 @@
+import { normalizeWordPressUrls } from "../lib/wordpress-media.mjs";
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -24,6 +26,8 @@ function adCatalog(env) {
   const requests = [];
   const cacheReads = [];
   const api = load('lib/wordpress.ts', name => {
+    if (name.endsWith("wordpress-media.mjs")) return { normalizeWordPressUrls };
+    if (name.endsWith("wordpress-config.mjs")) return { getWordPressConfig };
     if (name === 'react') return { cache: fn => fn };
     if (name === 'next/cache') return { unstable_cache: fn => (...args) => { cacheReads.push(args); return fn(...args); } };
     if (name === '@/lib/wordpress-payload') return {};

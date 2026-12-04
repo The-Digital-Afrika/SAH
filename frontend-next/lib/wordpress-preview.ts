@@ -1,11 +1,10 @@
+import { normalizeWordPressUrls } from "./wordpress-media.mjs";
 
 import "server-only";
 import type { WPPost } from "@/lib/wordpress";
 
-const WP_ORIGIN = (
-  process.env.NEXT_PUBLIC_WP_API_URL ||
-  "https://cms.homeandschool.co.za/wp-json"
-).replace(/\/wp-json\/?$/, "");
+import { getWordPressConfig } from "./wordpress-config.mjs";
+const { wordpressApiUrl } = getWordPressConfig(process.env);
 
 type EditableText = {
   raw?: string;
@@ -39,13 +38,14 @@ function getPreviewAuthorization(): string {
 
 async function fetchPreviewData<T>(path: string): Promise<T> {
   const response = await fetch(
-    `${WP_ORIGIN}/wp-json/wp/v2${path}`,
+    `${wordpressApiUrl}/wp/v2${path}`,
     {
       headers: {
         Authorization: getPreviewAuthorization(),
         Accept: "application/json",
       },
       cache: "no-store",
+      redirect: "error",
       signal: AbortSignal.timeout(25000),
     }
   );
@@ -54,7 +54,7 @@ async function fetchPreviewData<T>(path: string): Promise<T> {
     throw new Error(`WordPress preview request failed (${response.status})`);
   }
 
-  return (await response.json()) as T;
+  return normalizeWordPressUrls(await response.json(), process.env) as T;
 }
 
 function getText(value?: EditableText): string {

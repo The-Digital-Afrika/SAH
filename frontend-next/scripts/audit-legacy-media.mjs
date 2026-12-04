@@ -1,3 +1,5 @@
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
+const wordpress = getWordPressConfig(process.env);
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 
 const files = ['data/search-posts.json', 'data/wp-fallback-posts.json', 'data/legacy-magazine-posts.json'];
@@ -9,7 +11,7 @@ function strings(value) {
 }
 const current = strings(JSON.parse(await readFile(new URL('../data/search-posts.json', import.meta.url), 'utf8'))).join('\n');
 const currentByFilename = new Map();
-for (const value of current.match(/https:\/\/cms\.homeandschool\.co\.za\/wp-content\/[^\s"<>\\]+/gi) ?? []) {
+for (const value of current.match(/https:\/\/(?:staging\.)?homeandschool\.co\.za\/wordpress\/wp-content\/[^\s"<>\\]+/gi) ?? []) {
   const url = new URL(value);
   url.search = '';
   url.hash = '';
@@ -31,7 +33,8 @@ for (const file of files) {
   for (const url of urls.filter(url => url.includes('/wp-content/'))) {
     const target = new URL(url);
     target.protocol = 'https:';
-    target.hostname = 'cms.homeandschool.co.za';
+    target.hostname = new URL(wordpress.wordpressBaseUrl).hostname;
+    target.pathname = '/wordpress' + target.pathname;
     target.hash = '';
     const filename = target.pathname.split('/').pop();
     const candidates = currentByFilename.get(filenameAliases[filename] || filename);
@@ -47,7 +50,7 @@ for (const file of files) {
 console.log('CMS media matches', { matched: [...sources.values()].filter(Boolean).length, unresolved: [...sources.values()].filter(value => !value).length, uniqueDestinations: media.size });
 console.log('No CMS filename match', [...sources].filter(([, value]) => !value).map(([url]) => url));
 if (!process.argv.includes('--verify')) process.exit(0);
-for (const url of ['https://cms.homeandschool.co.za/ads.txt', 'https://homeandschool.co.za/ads.txt']) {
+for (const url of [wordpress.siteUrl + '/ads.txt']) {
   try {
     const r = await fetch(url, { signal: AbortSignal.timeout(20000), redirect: 'error' });
     const body = await r.text();

@@ -1,3 +1,4 @@
+import { previewTimeSeconds } from "@/lib/preview-time";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Metadata } from "next";
@@ -35,7 +36,7 @@ export default async function PreviewPage({
 
   const postId = Number(id);
   const expiry = Number(expires);
-  const now = Math.floor(Date.now() / 1000);
+  const now = previewTimeSeconds();
 
   if (
     !secret ||

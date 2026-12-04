@@ -1,17 +1,21 @@
+import { normalizeWordPressUrls } from "../lib/wordpress-media.mjs";
+import { getWordPressConfig } from "../lib/wordpress-config.mjs";
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-function cms(fetch, nodeEnv = 'development') {
+function cms(fetch, nodeEnv = 'development', env = {}) {
   const source = readFileSync(new URL('../lib/wordpress.ts', import.meta.url), 'utf8');
   const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } });
   const exports = {};
   vm.runInNewContext(compiled.outputText, {
     exports, fetch, URL, URLSearchParams, AbortSignal, Response,
-    process: { env: { NODE_ENV: nodeEnv } }, console: { warn() {} },
+    process: { env: { NODE_ENV: nodeEnv, ...env } }, console: { warn() {} },
     require(name) {
+      if (name.endsWith("wordpress-media.mjs")) return { normalizeWordPressUrls };
+    if (name.endsWith("wordpress-config.mjs")) return { getWordPressConfig };
       if (name === 'react') return { cache: fn => fn };
       if (name === 'next/cache') return { unstable_cache: fn => fn };
       if (name === '@/lib/wordpress-payload') return { prepareWordPressCacheValue: v => v, resolveWordPressCacheValue: async v => v };
@@ -99,8 +103,29 @@ test('uses published CMS results and pagination without adding imported content'
   const result = await api.getPaginatedPosts({ page: 1, perPage: 8 });
   assert.deepEqual(plain(result), { posts: [article], total: 1, totalPages: 1 });
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].origin, 'https://cms.homeandschool.co.za');
+  assert.equal(requests[0].origin, 'https://homeandschool.co.za');
   assert.equal(requests[0].searchParams.get('status'), 'publish');
   assert.equal(requests[0].searchParams.get('per_page'), '8');
   assert.deepEqual(plain(await api.getPostBySlug(article.slug)), article);
+});
+
+test('offline search images cannot request the other environment’s WordPress media', () => {
+  for (const staging of [false, true]) {
+    const api = cms(() => { throw new Error('No network expected'); }, 'production', { NEXT_PUBLIC_STAGING: String(staging) });
+    const post = host => ({ title: { rendered: 'Fixture' }, _embedded: { 'wp:featuredmedia': [{ source_url: `https://${host}/wordpress/wp-content/uploads/2026/11/fixture.jpg` }] } });
+    const own = `${staging ? 'staging.' : ''}homeandschool.co.za`;
+    const other = `${staging ? '' : 'staging.'}homeandschool.co.za`;
+    assert.ok(api.getFeaturedImage(post(own)).src.includes(own));
+    assert.equal(api.getFeaturedImage(post(other)).src, '/images/hero-placeholder.svg');
+  }
+});
+
+test('exact local archive replacements remain discoverable magazine PDFs', () => {
+  const api = cms(() => { throw new Error('No network expected'); });
+  const legacy = JSON.parse(readFileSync(new URL('../data/legacy-magazine-posts.json', import.meta.url)));
+  for (const post of legacy.filter(post => post.content.rendered.includes('/media-archive/cms-retirement/'))) {
+    const issue = api.getMagazineIssueForPost(post);
+    assert.ok(issue?.pdfUrl, post.slug);
+    assert.doesNotMatch(api.getMagazineReaderUrl(issue), /cms\.homeandschool\.co\.za/);
+  }
 });

@@ -1,13 +1,11 @@
+import { normalizeWordPressUrls } from "./wordpress-media.mjs";
 import { unstable_cache } from "next/cache";
 import { cache } from "react";
 import { prepareWordPressCacheValue, resolveWordPressCacheValue } from "@/lib/wordpress-payload";
 import type { TakeoverConfig } from "@/lib/takeover";
 
-const WORDPRESS_ORIGIN = (
-  process.env.NEXT_PUBLIC_WP_API_URL ||
-  "https://cms.homeandschool.co.za/wp-json"
-).replace(/\/wp-json\/?$/, "");
-const WP_API = process.env.NEXT_PUBLIC_WP_API_URL ?? `${WORDPRESS_ORIGIN}/wp-json`;
+import { getWordPressConfig } from "./wordpress-config.mjs";
+const { wordpressBaseUrl: WORDPRESS_ORIGIN, wordpressApiUrl: WP_API } = getWordPressConfig(process.env);
 
 export type WPAuthor = {
   id: number;
@@ -732,13 +730,14 @@ async function performWordPressRequest(url: string, paginated = false) {
       headers: wordpressFetchHeaders,
       signal: AbortSignal.timeout(wpRequestTimeoutMs),
       cache: "no-store",
+      redirect: "error",
     });
 
     if (!res.ok) {
       throw new Error(`WordPress request failed (${res.status} ${res.statusText}): ${url}`);
     }
 
-    const value = await res.json();
+    const value = normalizeWordPressUrls(await res.json(), process.env);
     return paginated ? {
       posts: value,
       total: Number(res.headers.get("x-wp-total") ?? 0),
@@ -835,9 +834,9 @@ export async function searchPosts(search: string, page = 1) {
   let failure: unknown;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const response = await fetch(url, { headers: wordpressFetchHeaders, signal: AbortSignal.timeout(8000), cache: "no-store" });
+      const response = await fetch(url, { headers: wordpressFetchHeaders, signal: AbortSignal.timeout(8000), cache: "no-store", redirect: "error" });
       if (!response.ok) throw new Error(`Search request failed (${response.status})`);
-      return { posts: await response.json() as WPPost[], total: Number(response.headers.get("x-wp-total")), totalPages: Number(response.headers.get("x-wp-totalpages")) };
+      return { posts: normalizeWordPressUrls(await response.json(), process.env) as WPPost[], total: Number(response.headers.get("x-wp-total")), totalPages: Number(response.headers.get("x-wp-totalpages")) };
     } catch (error) { failure = error; }
   }
   throw failure;
@@ -1229,14 +1228,15 @@ export function getPostTags(post: WPPost) {
 export function getFeaturedImage(post: WPPost) {
   const media = post._embedded?.["wp:featuredmedia"]?.[0];
   const sizes = media?.media_details?.sizes;
+  let src = sizes?.large?.source_url ?? sizes?.medium_large?.source_url ?? sizes?.full?.source_url ?? media?.source_url ?? "/images/hero-placeholder.svg";
+  // A copied offline index must not request the other environment's media.
+  if (/^https?:\/\//.test(src)) {
+    const host = new URL(src).hostname;
+    if (["homeandschool.co.za", "staging.homeandschool.co.za"].includes(host) && host !== new URL(WP_API).hostname) src = "/images/hero-placeholder.svg";
+  }
 
   return {
-    src:
-      sizes?.large?.source_url ??
-      sizes?.medium_large?.source_url ??
-      sizes?.full?.source_url ??
-      media?.source_url ??
-      "/images/hero-placeholder.svg",
+    src,
     alt: media?.alt_text || getPostTitle(post),
     width: sizes?.large?.width ?? media?.media_details?.width ?? 1200,
     height: sizes?.large?.height ?? media?.media_details?.height ?? 800,
@@ -1740,13 +1740,14 @@ function sharesMagazineDate(a: string, b: string) {
 }
 
 function extractFirstPdfUrl(value: string) {
-  return normalizePublicUrl(value.match(/https?:\/\/[^"'\s<>]+\.pdf/gi)?.[0]);
+  return normalizePublicUrl(value.match(/(?:https?:\/\/[^"'\s<>]+|\/media-archive\/cms-retirement\/[a-zA-Z0-9_.-]+)\.pdf/gi)?.[0]);
 }
 
 function normalizePublicUrl(value?: string) {
   if (!value) return undefined;
 
   const cleaned = decodeHtml(value).replace(/\\\//g, "/").trim();
+  if (/^\/media-archive\/cms-retirement\/[a-zA-Z0-9_.-]+\.pdf$/i.test(cleaned)) return cleaned;
 
   try {
     const url = new URL(cleaned, WORDPRESS_ORIGIN);
