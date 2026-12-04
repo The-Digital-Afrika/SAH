@@ -33,4 +33,3 @@ await Promise.all(Array.from({ length: 12 }, async () => {
 }));
 save();
 console.log(JSON.stringify({ total: sources.size, verified: [...results.values()].filter(r => r.verified).length, report: fileURLToPath(reportPath) }));
-
