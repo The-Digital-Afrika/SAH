@@ -1,3 +1,6 @@
+import { isMigratedPartner } from "@/lib/directory-migration";
+export const dynamic = "force-dynamic";
+
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -8,6 +11,8 @@ import Header from "@/components/Header";
 import NewsletterAdStack from "@/components/NewsletterAdStack";
 import SectionSidebar from "@/components/SectionSidebar";
 import { getPartnerBySlug, partners } from "@/lib/partners";
+import { getWordPressPlaceBySlug } from "@/lib/wordpress-places";
+import PlacePreview from "@/components/PlacePreview";
 
 type PartnerPageProps = {
   params: Promise<{ slug: string }>;
@@ -19,11 +24,21 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }: PartnerPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const partner = getPartnerBySlug(slug);
+  const partner = isMigratedPartner(slug) ? null : getPartnerBySlug(slug);
 
   if (!partner) {
+    const place = await getWordPressPlaceBySlug(slug);
+
+    if (!place) {
+      return { title: "Partner Not Found" };
+    }
+
     return {
-      title: "Partner Not Found",
+      title: place.title.rendered,
+      description: place.excerpt.rendered.replace(/<[^>]*>/g, "").trim(),
+      alternates: {
+        canonical: `/directory/${slug}`,
+      },
     };
   }
 
@@ -51,9 +66,14 @@ export async function generateMetadata({ params }: PartnerPageProps): Promise<Me
 
 export default async function PartnerPage({ params }: PartnerPageProps) {
   const { slug } = await params;
-  const partner = getPartnerBySlug(slug);
+  const partner = isMigratedPartner(slug) ? null : getPartnerBySlug(slug);
 
-  if (!partner) notFound();
+  if (!partner) {
+    const place = await getWordPressPlaceBySlug(slug);
+    if (!place) notFound();
+
+    return <PlacePreview place={place} isPreview={false} />;
+  }
 
   const pageBackgroundStyle = { "--page-bg-image": `url(${JSON.stringify(partner.logo)})` } as CSSProperties;
 
