@@ -1,17 +1,20 @@
 import { previewTimeSeconds } from "@/lib/preview-time";
-
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Metadata } from "next";
 import { draftMode } from "next/headers";
 import { notFound } from "next/navigation";
 import { ArticleDisplay } from "@/components/ArticlePage";
-import { getWordPressPreviewPost } from "@/lib/wordpress-preview";
+import PlacePreview from "@/components/PlacePreview";
+import {
+  getWordPressPreviewPlace,
+  getWordPressPreviewPost,
+} from "@/lib/wordpress-preview";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 export const metadata: Metadata = {
-  title: "Article Preview | Home and School",
+  title: "Content Preview | Home and School",
   robots: {
     index: false,
     follow: false,
@@ -72,7 +75,22 @@ export default async function PreviewPage({
     notFound();
   }
 
-  const post = await getWordPressPreviewPost(postId);
+    try {
+    const place = await getWordPressPreviewPlace(postId);
+    return <PlacePreview place={place} />;
+  } catch (error) {
+    const isPlaceNotFound =
+      error instanceof Error &&
+      error.message.includes("(404)") &&
+      error.message.includes(
+        `at /newspack_lst_place/${postId}?`
+      );
 
-  return <ArticleDisplay post={post} isPreview />;
+    if (isPlaceNotFound) {
+      const post = await getWordPressPreviewPost(postId);
+      return <ArticleDisplay post={post} isPreview />;
+    }
+
+    throw error;
+  }
 }
