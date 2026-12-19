@@ -565,8 +565,10 @@ body .home-footer .footer-columns > .footer-logo-link {
   body .home-page.modern-home [data-home-category="parenting"] { order: 13; }
   body .home-page.modern-home .mobile-after-parenting { order: 14; }
   body .home-page.modern-home [data-home-category="cooking-bonding"] { order: 15; }
-  body .home-page.modern-home .mobile-after-cooking { order: 16; }
-  body .home-page.modern-home [data-home-category="more-stories"] { order: 17; }
+  body .home-page.modern-home .mobile-before-magazines { order: 16; }
+  body .home-page.modern-home [aria-labelledby="home-magazines-title"] { order: 17; }
+  body .home-page.modern-home .mobile-after-cooking { order: 18; }
+  body .home-page.modern-home [data-home-category="more-stories"] { order: 19; }
 
   body .home-page.modern-home .section-sidebar > :not([data-home-sidebar-magazine]):not([data-resource-ad]):not(.section-most-recent),
   body .home-page.modern-home [data-home-category="top-stories"],

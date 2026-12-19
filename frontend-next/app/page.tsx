@@ -132,7 +132,7 @@ export default async function Home() {
           <AdBanner
             placement="home-middle"
             idSuffix="before-magazines"
-            wrapClassName="home-ad-row modern-ad-row home-category-ad"
+            wrapClassName="home-ad-row modern-ad-row home-category-ad mobile-before-magazines"
             fallback
           />
 
